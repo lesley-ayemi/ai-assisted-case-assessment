@@ -5,14 +5,18 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401  (registers tables)
 from app.config import settings
-from app.db import Base, engine
+from app.db import Base, SessionLocal, engine
 from app.routers import cases, legislation
+from app.seed import seed_demo
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Fine for a demo; switch to Alembic migrations once the schema settles.
     Base.metadata.create_all(engine)
+    if settings.demo_seed:
+        with SessionLocal() as db:
+            seed_demo(db)
     yield
 
 

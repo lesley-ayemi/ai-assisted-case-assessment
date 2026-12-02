@@ -1,0 +1,65 @@
+"""Demo data for a hosted instance: three fictional eval cases, loaded into an empty database.
+
+Enabled with DEMO_SEED=true. On a host with a throwaway disk (such as a free web service using
+SQLite) the database starts empty after every restart, so the demo always has something to show.
+Assessments are only run in stub mode, so a restart never spends API credit.
+"""
+
+import json
+import logging
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models import Case, Document
+from app.routers.cases import review_assessment, run_assessment
+from app.schemas import ReviewDecision
+from app.services.documents import extract_text
+
+log = logging.getLogger(__name__)
+
+EVAL_CASES = Path(__file__).resolve().parents[2] / "evals" / "cases"
+
+# (eval case folder, run an assessment, review decision to record)
+DEMO_CASES = [
+    ("11-description-only", False, None),
+    ("07-near-limitation", True, ("approved", "Checked against the hire agreement and final invoice.")),
+    ("04-defective-worktops", True, None),
+]
+
+
+def seed_demo(db: Session, cases_dir: Path = EVAL_CASES) -> int:
+    """Add the demo cases if the database has none. Returns how many were added."""
+    if db.query(Case).count():
+        return 0
+    if not cases_dir.is_dir():
+        log.warning("Demo seed skipped: %s not found", cases_dir)
+        return 0
+
+    added = 0
+    for folder, assess, review in DEMO_CASES:
+        path = cases_dir / folder
+        spec = json.loads((path / "case.json").read_text())
+        case = Case(
+            title=spec["title"],
+            client_name=spec["client_name"],
+            counterparty=spec["counterparty"],
+            description=spec["description"],
+            breach_date=date.fromisoformat(spec["breach_date"]) if spec.get("breach_date") else None,
+        )
+        for name in spec["documents"]:
+            text, pages = extract_text((path / name).read_bytes(), "text/plain", name)
+            case.documents.append(Document(filename=name, content_type="text/plain", text=text, page_count=pages))
+        db.add(case)
+        db.commit()
+        added += 1
+
+        if assess and settings.llm_provider == "stub":
+            assessment = run_assessment(case.id, db)
+            if review:
+                decision, note = review
+                review_assessment(case.id, assessment.id, ReviewDecision(decision=decision, note=note), db)
+    log.info("Demo seed: added %d cases", added)
+    return added

@@ -25,5 +25,8 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # Load fictional demo cases into an empty database on startup (hosted demo).
+    demo_seed: bool = False
+
 
 settings = Settings()
