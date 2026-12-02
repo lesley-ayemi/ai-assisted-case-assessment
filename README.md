@@ -1,10 +1,23 @@
 # CaseIQ: AI-Assisted Case Assessment
 
+[![CI](https://github.com/lesley-ayemi/ai-assisted-case-assessment/actions/workflows/ci.yml/badge.svg)](https://github.com/lesley-ayemi/ai-assisted-case-assessment/actions/workflows/ci.yml)
+
 > Working name. Product naming is set in `backend/app/config.py` and `NEXT_PUBLIC_PRODUCT_NAME`.
 
 A portfolio demo of an AI workflow for **solicitors in England and Wales** handling **contract disputes**. A solicitor creates a case and uploads documents. The system extracts facts with verbatim source quotes, retrieves relevant statutory provisions from legislation.gov.uk, scores how completely the evidence covers each element of the claim, flags limitation risk, and queues the result for human review.
 
 **It does not predict outcomes and does not give legal advice.** All data is fictional.
+
+![Case page: parties, limitation timeline, summary figures and the evidence-readiness breakdown](docs/screenshots/case.png)
+
+| | |
+|---|---|
+| ![Document viewer with the passages that facts quote highlighted](docs/screenshots/document-viewer.png) | ![Legislation search showing the statutory terms a plain-English query was widened with](docs/screenshots/legislation.png) |
+| **Document viewer:** the passages that facts quote, highlighted in the source | **Legislation search:** everyday words widened with statutory terms |
+| ![Case list with a stage strip that filters by intake, awaiting review and reviewed](docs/screenshots/cases.png) | ![First page of the PDF assessment report](docs/screenshots/report.png) |
+| **Case list:** cases by workflow stage | **PDF report:** for the solicitor's file |
+
+Screenshots were captured in stub mode (no API key), so the facts are whole lines of the documents tagged by keyword rather than model output. Regenerate them with `cd frontend && SCREENSHOTS=1 npx playwright test screenshots`.
 
 ## What it shows
 
@@ -121,6 +134,8 @@ backend/.venv/bin/python evals/run_evals.py --retrieval-only    # offline retrie
 backend/.venv/bin/python evals/run_evals.py                     # full pipeline; costs API credit
 cd frontend && npx playwright install chromium && npm run test:e2e   # browser end-to-end test
 ```
+
+GitHub Actions runs everything above except the two eval scripts on every push and pull request: ruff and pytest for the backend, then lint, typecheck, a production build and the Playwright tests for the frontend (`.github/workflows/ci.yml`).
 
 ### End-to-end test
 
