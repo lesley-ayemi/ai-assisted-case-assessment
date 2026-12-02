@@ -8,6 +8,8 @@ A portfolio demo of an AI workflow for **solicitors in England and Wales** handl
 
 **It does not predict outcomes and does not give legal advice.** All data is fictional.
 
+**Live demo: [caseiq-snop.onrender.com](https://caseiq-snop.onrender.com)** (free hosting: the first visit after a quiet spell takes about a minute to wake up, and anything you add is cleared when the service restarts).
+
 ![Case page: parties, limitation timeline, summary figures and the evidence-readiness breakdown](docs/screenshots/case.png)
 
 | | |
@@ -65,7 +67,7 @@ Rendering uses PyMuPDF's HTML-to-PDF Story API, so no extra dependency is needed
 
 ## Running locally
 
-You need Python 3.11+ and Node 20+. Docker is optional.
+You need Python 3.11+ and Node 20.19+ (or 22+). Docker is optional.
 
 ### 1. Backend
 
@@ -125,6 +127,15 @@ Other cases worth trying:
 
 - **"Could not reach the API" on the case list:** the backend isn't running on port 8000, or `NEXT_PUBLIC_API_URL` in `frontend/.env.local` points somewhere else.
 - **Starting again:** stop the backend, delete `backend/dev.db`, and restart it.
+
+## Hosting
+
+The live demo runs on Render's free plan as two web services, described in [`render.yaml`](render.yaml):
+
+- **caseiq-api** (FastAPI): SQLite on the service's own disk, `LLM_PROVIDER=stub` and `DEMO_SEED=true`. The disk is wiped on every restart, so on startup the backend loads three fictional eval cases (one at intake, one awaiting review, one reviewed) and the demo always has something to show. Seeded cases are assessed only in stub mode, so a restart never spends API credit.
+- **caseiq** (Next.js): `NEXT_PUBLIC_API_URL` points at the API, and the API's `CORS_ORIGINS` allows this frontend's address.
+
+To use the real model, set `ANTHROPIC_API_KEY` on the API service and remove `LLM_PROVIDER`. For data that survives restarts, set `DATABASE_URL` to a Postgres database: `postgres://` URLs from Render are accepted as they are.
 
 ## Tests and evals
 
@@ -187,7 +198,8 @@ Caveats: 13 labels is a small sample, and the expansion table and retrieval desi
 - [ ] Hybrid retrieval (BM25 + embeddings) compared on the retrieval eval; more labelled cases
 - [x] PDF assessment report export
 - [x] Playwright end-to-end test
-- [ ] Deploy (Render or Fly with managed Postgres) and record a 2-minute demo video
+- [x] Deploy (Render, free plan, with a self-seeding demo database)
+- [ ] Record a 2-minute demo video
 
 ## Data and licensing
 

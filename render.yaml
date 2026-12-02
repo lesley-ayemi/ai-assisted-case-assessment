@@ -1,0 +1,35 @@
+# Render Blueprint for the live demo: two free web services in Frankfurt.
+# The API seeds three fictional cases into a throwaway SQLite database on every start.
+services:
+  - type: web
+    name: caseiq-api
+    runtime: python
+    region: frankfurt
+    plan: free
+    buildCommand: cd backend && pip install -e .
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DATABASE_URL
+        value: sqlite:///./demo.db
+      - key: LLM_PROVIDER
+        value: stub # remove, and set ANTHROPIC_API_KEY, to use the real model
+      - key: DEMO_SEED
+        value: "true"
+      - key: CORS_ORIGINS
+        value: '["https://caseiq-snop.onrender.com"]' # the frontend's address
+
+  - type: web
+    name: caseiq
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: cd frontend && npm ci && npm run build
+    startCommand: cd frontend && npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0 # Tailwind's build needs Node 20.19+ or 22.12+
+      - key: NEXT_PUBLIC_API_URL
+        value: https://caseiq-api.onrender.com
