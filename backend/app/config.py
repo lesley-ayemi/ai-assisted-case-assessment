@@ -1,10 +1,12 @@
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # backend/.env, found from this file so it loads whatever folder a script runs from.
+    model_config = SettingsConfigDict(env_file=Path(__file__).resolve().parents[1] / ".env", extra="ignore")
 
     # Product naming lives in one place so a rename is a one-line change.
     product_name: str = "CaseIQ"
@@ -17,6 +19,9 @@ class Settings(BaseSettings):
     llm_provider: Literal["anthropic", "stub"] = "anthropic"
     llm_model: str = "claude-opus-5-5"
     llm_effort: str = "high"
+    # Read from backend/.env or the environment. The Anthropic SDK only looks at the
+    # environment itself, so it is passed to the client explicitly.
+    anthropic_api_key: str | None = None
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

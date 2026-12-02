@@ -16,6 +16,8 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
+import anthropic
+
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "backend"))
 
@@ -81,7 +83,11 @@ def run_retrieval(folders: list[Path]) -> dict:
 
 
 def run_case(folder: Path) -> dict:
-    from app.services.extraction import extract_facts, unverified_citations, unverified_quotes
+    from app.services.extraction import (
+        extract_facts,
+        unverified_citations,
+        unverified_quotes,
+    )
 
     spec, docs = load_case(folder)
     exp = spec["expected"]
@@ -161,7 +167,12 @@ def main():
     output = {"retrieval": run_retrieval(folders)}
     if not args.retrieval_only:
         print()
-        output["cases"] = run_full(folders)
+        try:
+            output["cases"] = run_full(folders)
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.BadRequestError) as e:
+            # Account problems (no key, no credit) affect every case: stop with one clear line.
+            message = e.body.get("error", {}).get("message", str(e)) if isinstance(e.body, dict) else str(e)
+            sys.exit(f"Stopped: the API refused the request ({e.status_code}): {message}")
 
     out = ROOT / "results"
     out.mkdir(exist_ok=True)

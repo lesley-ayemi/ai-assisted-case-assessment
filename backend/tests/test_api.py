@@ -125,3 +125,16 @@ def test_unverified_quotes_catches_fabrication():
     )
     bad = extraction.unverified_quotes(facts, CASE["description"], [])
     assert bad == ["lost a major client"]
+
+
+def test_api_key_is_read_from_backend_env_file(tmp_path, monkeypatch):
+    """ANTHROPIC_API_KEY in backend/.env must reach the client, whatever folder runs the code."""
+    from app.config import Settings
+
+    env = tmp_path / ".env"
+    env.write_text("ANTHROPIC_API_KEY=sk-test-from-file\n")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.chdir("/")
+    assert Settings(_env_file=env).anthropic_api_key == "sk-test-from-file"
+    assert Settings.model_config["env_file"].name == ".env"
+    assert Settings.model_config["env_file"].parent.name == "backend"

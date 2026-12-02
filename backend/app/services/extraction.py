@@ -47,7 +47,7 @@ def extract_facts(
     provisions: list[Provision] | None = None,
     client: anthropic.Anthropic | None = None,
 ) -> ExtractedFacts:
-    client = client or anthropic.Anthropic()
+    client = client or anthropic.Anthropic(api_key=settings.anthropic_api_key)  # None: SDK reads env
     content = build_user_content(description, documents, provisions or [])
     response = client.beta.messages.parse(
         model=settings.llm_model,
