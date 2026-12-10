@@ -1,5 +1,7 @@
 // Typed client for the FastAPI backend. Mirrors backend/app/schemas.py.
 
+import { trackSlow } from "./slow-requests";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type DocumentOut = {
@@ -124,7 +126,10 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init });
+  const pending = fetch(`${API_URL}${path}`, { cache: "no-store", ...init });
+  // Only reads count as "waking up": an assessment or upload can be slow on its own.
+  const isRead = (init?.method ?? "GET").toUpperCase() === "GET";
+  const res = await (isRead ? trackSlow(pending) : pending);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new ApiError(body.detail ?? `Request failed (${res.status})`, res.status);

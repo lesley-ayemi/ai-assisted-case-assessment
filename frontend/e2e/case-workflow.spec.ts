@@ -253,3 +253,18 @@ test("unknown pages and missing cases show a helpful not-found page", async ({ p
   await expect(page.getByRole("heading", { name: "This case doesn't exist" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible(); // still inside the app
 });
+
+test("a slow API shows a waking-up notice that goes once it answers", async ({ page }) => {
+  // Hold the case list for longer than the five-second threshold, like a cold start on Render.
+  await page.route(/\/cases$/, async (route) => {
+    if (route.request().method() !== "GET" || route.request().resourceType() === "document") {
+      return route.continue();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 6500));
+    await route.continue();
+  });
+  await page.goto("/cases");
+  const notice = page.getByRole("status").filter({ hasText: "Waking up the demo" });
+  await expect(notice).toBeVisible({ timeout: 8000 });
+  await expect(notice).toBeHidden({ timeout: 8000 });
+});

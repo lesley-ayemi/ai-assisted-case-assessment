@@ -16,6 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, type Case, type Health } from "@/lib/api";
 import { PRODUCT_NAME } from "@/lib/product";
+import { WakeNotice } from "./WakeNotice";
 
 const COLLAPSE_KEY = "caseiq:sidebar-collapsed";
 
@@ -396,6 +397,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </form>
       </header>
+
+      <WakeNotice />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">{children}</main>
     </div>
