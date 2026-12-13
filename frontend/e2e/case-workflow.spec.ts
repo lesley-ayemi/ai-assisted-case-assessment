@@ -47,6 +47,16 @@ test("solicitor takes a case from intake to approved PDF report", async ({ page 
   await expect(page.getByRole("heading", { name: "Evidence readiness" })).toBeVisible();
   await expect(page.getByText(/^\d{1,3}\/100$/)).toBeVisible();
 
+  // Triage band: a label with reasons, and no percentage
+  const triage = page.locator("section", { has: page.getByRole("heading", { name: "Merit triage" }) }).last();
+  await expect(triage.getByText(/^(Weak|Unclear|Promising)$/)).toBeVisible();
+  const band = (await triage.getByText(/^(Weak|Unclear|Promising)$/).textContent())!;
+  await expect(triage.getByRole("list", { name: "Reasons for the triage band" }).getByRole("listitem")).toHaveCount(6);
+  // The supplier blames the client's handling: listed against, not counted as evidence
+  await expect(triage).toContainText("Causation: no verified evidence");
+  await expect(triage).toContainText("Causation: 1 verified quote helps the other side");
+  await expect(triage).not.toContainText("%");
+
   // The points per element add up to the score shown
   const score = Number((await page.getByText(/^\d{1,3}\/100$/).textContent())!.split("/")[0]);
   const rows = page.getByRole("table").getByRole("row");
@@ -62,6 +72,8 @@ test("solicitor takes a case from intake to approved PDF report", async ({ page 
   expect(await facts.count()).toBe(4); // the rest are behind "Show more"
   await page.getByRole("button", { name: /^Show \d+ more facts?/ }).click();
   expect(await facts.count()).toBeGreaterThanOrEqual(6);
+  const blame = facts.filter({ has: page.locator("blockquote", { hasText: "caused by your handling on site" }) });
+  await expect(blame).toContainText("Helps the other side");
   await page.getByRole("button", { name: "Show fewer" }).click();
   expect(await facts.count()).toBe(4);
   await expect(page.getByText("quote not found in source")).toHaveCount(0);
@@ -112,6 +124,7 @@ test("solicitor takes a case from intake to approved PDF report", async ({ page 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Cases" }).click();
   const row = page.getByRole("row").filter({ hasText: spec.title });
   await expect(row).toContainText("Reviewed");
+  await expect(row).toContainText(band);
 
   // The stage strip filters the list
   const stages = page.getByRole("navigation", { name: "Filter cases by stage" });

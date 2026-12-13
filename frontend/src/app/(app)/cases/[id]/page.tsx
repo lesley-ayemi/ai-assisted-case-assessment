@@ -18,6 +18,7 @@ import NotFoundPanel from "@/components/NotFoundPanel";
 import QuestionsPanel from "@/components/QuestionsPanel";
 import { CaseSkeleton } from "@/components/Skeletons";
 import ReadinessPanel from "@/components/ReadinessPanel";
+import TriagePanel from "@/components/TriagePanel";
 import ReviewPanel from "@/components/ReviewPanel";
 import { btn, Card, caseStatus, Pill, Spinner, type Tone } from "@/components/ui";
 import { api, ApiError, ELEMENT_LABELS, reportUrl, type Assessment, type Case } from "@/lib/api";
@@ -213,6 +214,8 @@ function AssessmentView({
 
       <AssessmentSummary assessment={a} />
 
+      {a.readiness.triage && <TriagePanel triage={a.readiness.triage} />}
+
       <ReadinessPanel readiness={a.readiness} />
 
       <Card
@@ -227,7 +230,10 @@ function AssessmentView({
               <li key={i} className="py-4 first:pt-1 last:pb-1">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="font-medium">{f.statement}</p>
-                  <Pill tone="neutral">{ELEMENT_LABELS[f.element]}</Pill>
+                  <span className="flex flex-wrap gap-1.5">
+                    {f.stance === "undermines" && <Pill tone="bad">Helps the other side</Pill>}
+                    <Pill tone="neutral">{ELEMENT_LABELS[f.element]}</Pill>
+                  </span>
                 </div>
                 <blockquote className="mt-2 border-l-2 border-line pl-3 font-serif text-[15px] leading-relaxed">
                   {found ? <mark>{f.source.quote}</mark> : <span>{f.source.quote}</span>}

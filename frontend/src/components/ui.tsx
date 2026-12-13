@@ -1,3 +1,5 @@
+import type { TriageBand } from "@/lib/api";
+
 export const btn = {
   primary:
     "inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60",
@@ -61,6 +63,24 @@ export const CASE_STATUS: Record<string, { label: string; tone: Tone }> = {
 export function caseStatus(status: string) {
   return CASE_STATUS[status] ?? { label: status.replace("_", " "), tone: "neutral" as Tone };
 }
+
+export const TRIAGE_BAND: Record<TriageBand, { label: string; tone: Tone; meaning: string }> = {
+  promising: {
+    label: "Promising",
+    tone: "ok",
+    meaning: "Most of the claim is documented, including the contract and the breach.",
+  },
+  unclear: {
+    label: "Unclear",
+    tone: "warn",
+    meaning: "Part of the claim is documented. Close the gaps below before deciding.",
+  },
+  weak: {
+    label: "Weak",
+    tone: "bad",
+    meaning: "Little of the claim is documented so far. More evidence could change this.",
+  },
+};
 
 /** A grey placeholder block for skeleton screens. Hidden from screen readers; wrap it in Loading. */
 export function Skeleton({ className = "" }: { className?: string }) {

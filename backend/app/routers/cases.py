@@ -23,6 +23,7 @@ from app.services.documents import UnsupportedDocument, extract_text
 from app.services.legal_search import get_provision, search_case
 from app.services.readiness import LIMITATION_PROVISION_ID, score_readiness
 from app.services.report import build_report_pdf
+from app.services.triage import triage_claim
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -128,6 +129,8 @@ def run_assessment(case_id: int, db: Session = Depends(get_db)):
     )
     readiness = score_readiness(facts, case.breach_date,
                                 unverified_quotes=verification.unverified_quotes)
+    readiness.triage = triage_claim(facts, case.breach_date,
+                                    unverified_quotes=verification.unverified_quotes)
 
     assessment = Assessment(
         case=case,

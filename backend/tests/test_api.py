@@ -90,6 +90,9 @@ def test_assessment_and_review_flow(client, monkeypatch):
     body = r.json()
     assert body["review_status"] == "pending"
     assert 0 <= body["readiness"]["score"] <= 100
+    # The only fact comes from the client's own account, so nothing is evidenced yet.
+    assert body["readiness"]["triage"]["band"] == "weak"
+    assert client.get(f"/cases/{case_id}").json()["triage_band"] == "weak"
 
     # An unpaid invoice should retrieve the late payment legislation.
     assert any("Late Payment" in p.act for p in seen["provisions"])
@@ -104,6 +107,25 @@ def test_assessment_and_review_flow(client, monkeypatch):
     assert r.json()["reviewed_at"] is not None
     assert client.post(review_url, json={"decision": "rejected"}).status_code == 409
     assert client.get(f"/cases/{case_id}").json()["status"] == "reviewed"
+
+
+def test_triage_band_hidden_without_a_usable_assessment(client, monkeypatch):
+    empty = ExtractedFacts(parties=[], facts=[], legal_issues=[], open_questions=[])
+    monkeypatch.setattr(extraction, "extract_facts", lambda *a: empty)
+    case_id = client.post("/cases", json=CASE).json()["id"]
+    band = lambda: client.get("/cases").json()[0]["triage_band"]
+    assert band() is None
+    aid = client.post(f"/cases/{case_id}/assessments").json()["id"]
+    assert band() == "weak"
+    client.post(f"/cases/{case_id}/assessments/{aid}/review", json={"decision": "rejected"})
+    assert band() is None
+
+
+def test_assessments_from_before_triage_still_load():
+    from app.schemas import ReadinessReport
+
+    old = {"score": 50, "elements": [], "flags": [], "missing": []}
+    assert ReadinessReport.model_validate(old).triage is None
 
 
 def test_unverified_quotes_catches_fabrication():

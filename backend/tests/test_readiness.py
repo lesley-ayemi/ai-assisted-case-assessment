@@ -65,3 +65,17 @@ def test_unverified_facts_do_not_count():
     assert causation.status == "weak" and causation.fact_count == 1
     assert checked.excluded_facts == 1 and trusted.excluded_facts == 0
     assert checked.score < trusted.score
+
+
+def test_facts_that_help_the_other_side_do_not_count():
+    adverse = fact(Element.CAUSATION).model_copy(update={"stance": "undermines"})
+    facts = ExtractedFacts(parties=[], facts=[adverse], legal_issues=[], open_questions=[])
+    report = score_readiness(facts, None)
+    assert report.score == 0 and report.adverse_facts == 1
+    assert Element.CAUSATION in report.missing
+
+
+def test_stance_is_required_of_the_model_but_optional_in_saved_facts():
+    assert "stance" in ExtractedFact.model_json_schema()["required"]
+    saved = {"statement": "x", "element": "breach", "source": {"document_id": 0, "quote": "x"}}
+    assert ExtractedFact.model_validate(saved).stance == "supports"

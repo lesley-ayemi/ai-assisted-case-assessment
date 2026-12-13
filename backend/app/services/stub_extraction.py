@@ -21,6 +21,7 @@ def _rx(pattern: str) -> re.Pattern[str]:
 
 # First match wins, so the more specific patterns come first.
 PATTERNS: list[tuple[Element, re.Pattern[str]]] = [
+    (Element.TERMS_IDENTIFIED, _rx(r"\bshall\b|\bmay (reject|terminate)|^(price|contract sum)\b")),
     (Element.LOSS, _rx(r"£\s?\d")),
     (Element.PRE_ACTION, _rx(r"letter before|reject|notice|demand")),
     (Element.CAUSATION, _rx(r"because|caused|due to|as a result|fault")),
@@ -28,6 +29,9 @@ PATTERNS: list[tuple[Element, re.Pattern[str]]] = [
     (Element.TERMS_IDENTIFIED, _rx(r"\bshall\b|\bmust\b|clause|\bterms?\b")),
     (Element.CONTRACT_FORMED, _rx(r"agreement|contract|purchase order|signed|ordered")),
 ]
+
+# The other side denying the claim or blaming the client. Only looked for in documents.
+ADVERSE = _rx(r"\bwe (deny|dispute|do not accept)\b|\byour (handling|fault)\b")
 
 
 def _lines(text: str) -> list[str]:
@@ -46,11 +50,15 @@ def extract_facts(
     for doc_id, text in [(0, description), *((d, t) for d, _, t in documents)]:
         for line in _lines(text):
             element = next((e for e, rx in PATTERNS if rx.search(line)), None)
-            if element is None or counts[element] >= MAX_FACTS_PER_ELEMENT:
+            adverse = doc_id != 0 and ADVERSE.search(line) is not None
+            if adverse:
+                element = element or Element.BREACH  # a bare denial disputes the breach
+            elif element is None or counts[element] >= MAX_FACTS_PER_ELEMENT:
                 continue
-            counts[element] += 1
+            else:
+                counts[element] += 1
             facts.append(ExtractedFact(
-                statement=line, element=element,
+                statement=line, element=element, stance="undermines" if adverse else "supports",
                 source=SourceRef(document_id=doc_id, quote=line),
             ))
 

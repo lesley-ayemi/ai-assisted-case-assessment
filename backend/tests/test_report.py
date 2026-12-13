@@ -73,6 +73,8 @@ def test_report_contents(assessed):
     assert "Could not verify against statute text" in flat  # the invented provision
     assert "Limitation Act 1980, s.5" in flat
     assert "Was the purchase order signed?" in flat
+    assert "Weak 0 of 5 claim elements" in flat
+    assert "Breach: only the client's account" in flat
     assert "1 of 2 fact quotes and 1 of 2 statutory citations" in flat
     assert "Open Government Licence" in flat
     assert f"Page 1 of {pages}" in flat

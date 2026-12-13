@@ -2,7 +2,9 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+TriageBand = Literal["weak", "unclear", "promising"]
 
 # ---------- Case intake ----------
 
@@ -41,6 +43,7 @@ class CaseOut(BaseModel):
     status: str
     created_at: datetime
     documents: list[DocumentOut] = []
+    triage_band: TriageBand | None = None
 
 
 # ---------- Structured fact extraction (the LLM's output contract) ----------
@@ -57,6 +60,16 @@ class Element(str, Enum):
     PRE_ACTION = "pre_action"
 
 
+ELEMENT_LABELS = {
+    Element.CONTRACT_FORMED: "Contract formed",
+    Element.TERMS_IDENTIFIED: "Terms identified",
+    Element.BREACH: "Breach",
+    Element.LOSS: "Loss",
+    Element.CAUSATION: "Causation",
+    Element.PRE_ACTION: "Pre-action steps",
+}
+
+
 class SourceRef(BaseModel):
     """Where in the uploaded material a fact came from. Every fact must carry one."""
 
@@ -67,8 +80,21 @@ class SourceRef(BaseModel):
 class ExtractedFact(BaseModel):
     statement: str
     element: Element
+    stance: Literal["supports", "undermines"] = Field(
+        description="'undermines' if the fact helps the other side on this element, such as a "
+        "denial or another explanation for the loss; otherwise 'supports'"
+    )
     source: SourceRef
     date: str | None = Field(default=None, description="ISO date if the fact has one")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _stance_for_older_facts(cls, data):
+        # Facts saved before stance existed. The field stays required in the schema the
+        # model is given, so a new extraction always has to choose.
+        if isinstance(data, dict) and "stance" not in data:
+            return {**data, "stance": "supports"}
+        return data
 
 
 class LegalIssue(BaseModel):
@@ -98,6 +124,21 @@ class ElementScore(BaseModel):
     weight: float
 
 
+class TriageReason(BaseModel):
+    # shown: evidence for the claim; gap: something missing; against: helps the other side
+    kind: Literal["shown", "gap", "against"]
+    text: str
+
+
+class Triage(BaseModel):
+    """How well the claim is evidenced so far. A band with reasons, never a win percentage."""
+
+    band: TriageBand
+    evidenced: int  # claim elements with a verified quote from an uploaded document
+    total: int
+    reasons: list[TriageReason]
+
+
 class ReadinessReport(BaseModel):
     score: int = Field(ge=0, le=100)
     elements: list[ElementScore]
@@ -105,6 +146,10 @@ class ReadinessReport(BaseModel):
     missing: list[Element]
     # Facts left out of the score because their quote was not found in the source.
     excluded_facts: int = 0
+    # Verified facts left out because they help the other side.
+    adverse_facts: int = 0
+    # None on assessments run before triage existed; they keep the result that was reviewed.
+    triage: Triage | None = None
 
 
 # ---------- Legal sources ----------

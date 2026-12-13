@@ -17,6 +17,7 @@ PROVISION_IDS = {p.id for p in load_provisions()}
 KNOWN_EXPECTED_KEYS = {
     "elements_supported",
     "elements_missing",
+    "elements_disputed",  # the other side's denial or counter-explanation is in the documents
     "must_mention",
     "flags_should_include",
     "provisions",
@@ -52,7 +53,8 @@ def test_fixture_is_well_formed(folder: Path):
 
     supported = set(exp.get("elements_supported", []))
     missing = set(exp.get("elements_missing", []))
-    assert supported | missing <= ELEMENTS, f"unknown elements {(supported | missing) - ELEMENTS}"
+    named = supported | missing | set(exp.get("elements_disputed", []))
+    assert named <= ELEMENTS, f"unknown elements {named - ELEMENTS}"
     assert not supported & missing, f"element both supported and missing: {supported & missing}"
 
     for phrase in exp.get("must_mention", []):

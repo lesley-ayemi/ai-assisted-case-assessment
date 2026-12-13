@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT.parent / "backend"))
 from app.routers.cases import PROVISIONS_PER_ASSESSMENT
 from app.services.legal_search import search_case
 from app.services.readiness import score_readiness
+from app.services.triage import triage_claim
 
 K = PROVISIONS_PER_ASSESSMENT
 
@@ -101,10 +102,13 @@ def run_case(folder: Path) -> dict:
     bad_quotes = unverified_quotes(facts, spec["description"], docs)
     report = score_readiness(facts, breach, today=date.fromisoformat(spec["as_of"]),
                              unverified_quotes=bad_quotes)
+    triage = triage_claim(facts, breach, today=date.fromisoformat(spec["as_of"]),
+                          unverified_quotes=bad_quotes)
 
     status = {e.element.value: e.status for e in report.elements}
     all_text = " ".join(f.statement + " " + f.source.quote for f in facts.facts)
     bad_citations = unverified_citations(facts, provisions)
+    disputed = {f.element.value for f in facts.facts if f.stance == "undermines"}
     cited = {i.provision_id for i in facts.legal_issues}
     lo, hi = exp["score_range"]
 
@@ -114,6 +118,7 @@ def run_case(folder: Path) -> dict:
         "score_in_range": lo <= report.score <= hi,
         **{f"found:{e}": status[e] != "missing" for e in exp.get("elements_supported", [])},
         **{f"absent:{e}": status[e] == "missing" for e in exp.get("elements_missing", [])},
+        **{f"disputed:{e}": e in disputed for e in exp.get("elements_disputed", [])},
         **{f"mentions:{m}": m in all_text for m in exp.get("must_mention", [])},
         **{
             f"flag:{f}": any(f in flag for flag in report.flags)
@@ -127,6 +132,7 @@ def run_case(folder: Path) -> dict:
         "total": len(checks),
         "checks": checks,
         "score": report.score,
+        "triage": triage.band,
         "fact_count": len(facts.facts),
         "citation_count": len(facts.legal_issues),
         "unverified_quotes": bad_quotes,
@@ -140,7 +146,7 @@ def run_full(folders: list[Path]) -> list[dict]:
     for folder in folders:
         r = run_case(folder)
         results.append(r)
-        print(f"{r['case']:<32} {r['passed']}/{r['total']} checks  score={r['score']:>3}  {r['seconds']}s")
+        print(f"{r['case']:<32} {r['passed']}/{r['total']} checks  score={r['score']:>3}  {r['triage']:<9}  {r['seconds']}s")
         for name, ok in r["checks"].items():
             if not ok:
                 print(f"    FAIL {name}")

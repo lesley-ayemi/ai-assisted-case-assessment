@@ -41,7 +41,7 @@ function ScoreBar({ elements }: { elements: ElementScore[] }) {
 }
 
 export default function ReadinessPanel({ readiness }: { readiness: Assessment["readiness"] }) {
-  const { elements, score, flags, excluded_facts } = readiness;
+  const { elements, score, flags, excluded_facts, adverse_facts } = readiness;
   const gains = elements
     .map((el) => ({ el, gain: points(el).max - points(el).earned }))
     .filter((g) => g.gain > 0)
@@ -58,6 +58,13 @@ export default function ReadinessPanel({ readiness }: { readiness: Assessment["r
         <p className="mt-2 text-sm text-bad">
           {excluded_facts} {excluded_facts === 1 ? "fact" : "facts"} left out of the score because the quote was not
           found in the source.
+        </p>
+      )}
+
+      {!!adverse_facts && (
+        <p className="mt-2 text-sm text-warn">
+          {adverse_facts} {adverse_facts === 1 ? "fact" : "facts"} left out of the score because{" "}
+          {adverse_facts === 1 ? "it helps" : "they help"} the other side.
         </p>
       )}
 

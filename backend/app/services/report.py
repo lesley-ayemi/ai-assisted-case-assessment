@@ -12,17 +12,8 @@ import pymupdf
 
 from app.config import settings
 from app.models import Assessment, Case
-from app.schemas import AssessmentOut, Element
+from app.schemas import ELEMENT_LABELS, AssessmentOut, Element
 from app.services.readiness import CREDIT, LIMITATION_YEARS, _add_years
-
-ELEMENT_LABELS = {
-    Element.CONTRACT_FORMED: "Contract formed",
-    Element.TERMS_IDENTIFIED: "Terms identified",
-    Element.BREACH: "Breach",
-    Element.LOSS: "Loss",
-    Element.CAUSATION: "Causation",
-    Element.PRE_ACTION: "Pre-action steps",
-}
 
 # Background fills are avoided throughout: PyMuPDF's Story repaints them on later pages.
 # Colours follow the web app's tokens.
@@ -38,6 +29,8 @@ STATUS_BANNERS = {
 # Short form for the running header on later pages.
 STATUS_SHORT = {"pending": "Draft", "rejected": "Rejected", "amended": "Approved with amendments", "approved": "Approved"}
 
+REASON_MARKS = {"shown": ("Shown", OK), "gap": ("Gap", WARN), "against": ("Against", BAD)}
+BAND_COLOURS = {"promising": OK, "unclear": WARN, "weak": BAD}
 STATUS_COLOURS = {"supported": OK, "weak": WARN, "missing": BAD}
 
 CSS = f"""
@@ -183,6 +176,27 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
     add("<h2>Client's account</h2>")
     add(f'<p class="quote">{_e(case.description)}</p>')
 
+    # ---- Triage ----
+    if t := r.triage:
+        add("<h2>Merit triage</h2>")
+        add(
+            f'<p><span style="color:{BAND_COLOURS[t.band]}; font-size:13pt; font-weight:bold;">'
+            f"{_e(t.band.capitalize())}</span> &#160; {t.evidenced} of {t.total} claim elements have "
+            "verified evidence in the documents</p>"
+        )
+        add("<table>")
+        for reason in t.reasons:
+            mark, colour = REASON_MARKS[reason.kind]
+            add(
+                f'<tr><td width="14%" style="color:{colour}; font-weight:bold;">{mark}</td>'
+                f'<td width="86%">{_e(reason.text)}</td></tr>'
+            )
+        add("</table>")
+        add(
+            '<p class="muted">A fixed rule based on the evidence supplied so far. Evidence that helps the '
+            "other side never raises the band, but weighing it is for the solicitor. Not a prediction of outcome.</p>"
+        )
+
     # ---- Readiness ----
     add("<h2>Evidence readiness</h2>")
     add(
@@ -223,6 +237,12 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
             f'<p class="bad">{n} fact{"s" if n != 1 else ""} left out of the score because '
             f'{"their quotes were" if n != 1 else "its quote was"} not found in the source.</p>'
         )
+    if r.adverse_facts:
+        n = r.adverse_facts
+        add(
+            f'<p class="warn">{n} fact{"s" if n != 1 else ""} left out of the score because '
+            f'{"they help" if n != 1 else "it helps"} the other side.</p>'
+        )
     for flag in r.flags:
         add(f'<p style="color:{WARN};"><b>Warning:</b> {_e(flag)}</p>')
 
@@ -242,6 +262,8 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
                 if found
                 else '<span class="bad">Quote not found in source: left out of the score</span>'
             )
+            if f.stance == "undermines":
+                check += ' &#183; <span class="bad">Helps the other side</span>'
             source_name = docs.get(f.source.document_id, f"Document {f.source.document_id}")
             add(f'<p class="statement">{_e(f.statement)}</p>')
             add(f'<p class="quote">&#8220;{_e(f.source.quote)}&#8221;</p>')

@@ -22,6 +22,17 @@ export type Case = {
   status: string;
   created_at: string;
   documents: DocumentOut[];
+  /** From the latest assessment; null if there is none or the solicitor rejected it. */
+  triage_band: TriageBand | null;
+};
+
+export type TriageBand = "weak" | "unclear" | "promising";
+
+export type Triage = {
+  band: TriageBand;
+  evidenced: number;
+  total: number;
+  reasons: { kind: "shown" | "gap" | "against"; text: string }[];
 };
 
 export type CaseCreate = Pick<
@@ -40,6 +51,7 @@ export type Element =
 export type ExtractedFact = {
   statement: string;
   element: Element;
+  stance: "supports" | "undermines";
   source: { document_id: number; quote: string };
   date: string | null;
 };
@@ -106,6 +118,10 @@ export type Assessment = {
     flags: string[];
     missing: Element[];
     excluded_facts?: number;
+    /** Facts left out of the score because they help the other side. */
+    adverse_facts?: number;
+    /** Missing on assessments run before triage was added. */
+    triage?: Triage | null;
   };
   model: string;
   review_status: "pending" | "approved" | "rejected" | "amended";

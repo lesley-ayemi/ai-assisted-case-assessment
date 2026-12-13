@@ -35,6 +35,14 @@ class Case(Base):
         back_populates="case", cascade="all, delete-orphan"
     )
 
+    @property
+    def triage_band(self) -> str | None:
+        """Band from the latest assessment, unless the solicitor rejected that assessment."""
+        latest = max(self.assessments, key=lambda a: a.id, default=None)
+        if latest is None or latest.review_status == "rejected":
+            return None
+        return (latest.readiness.get("triage") or {}).get("band")
+
 
 class Document(Base):
     __tablename__ = "documents"

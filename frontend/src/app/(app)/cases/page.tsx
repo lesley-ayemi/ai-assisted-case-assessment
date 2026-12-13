@@ -1,6 +1,6 @@
 import { ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
-import { btn, caseStatus, Pill } from "@/components/ui";
+import { btn, caseStatus, Pill, TRIAGE_BAND } from "@/components/ui";
 import { api, type Case } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -131,19 +131,21 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-canvas text-left text-xs text-ink-soft">
                 <tr>
                   <th className="px-5 py-2.5 font-medium">Case</th>
                   <th className="px-5 py-2.5 font-medium">Breach date</th>
                   <th className="px-5 py-2.5 font-medium">Documents</th>
                   <th className="px-5 py-2.5 font-medium">Opened</th>
+                  <th className="px-5 py-2.5 font-medium">Triage</th>
                   <th className="px-5 py-2.5 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-soft">
                 {shown.map((c) => {
                   const s = caseStatus(c.status);
+                  const band = c.triage_band && TRIAGE_BAND[c.triage_band];
                   return (
                     <tr key={c.id} className="hover:bg-canvas/60">
                       <td className="px-5 py-3">
@@ -154,9 +156,16 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
                           {c.client_name} v {c.counterparty}
                         </p>
                       </td>
-                      <td className="px-5 py-3 tabular-nums">{c.breach_date ? date(c.breach_date) : "Unknown"}</td>
+                      <td className="px-5 py-3 whitespace-nowrap tabular-nums">{c.breach_date ? date(c.breach_date) : "Unknown"}</td>
                       <td className="px-5 py-3 tabular-nums">{c.documents.length}</td>
-                      <td className="px-5 py-3 tabular-nums">{date(c.created_at)}</td>
+                      <td className="px-5 py-3 whitespace-nowrap tabular-nums">{date(c.created_at)}</td>
+                      <td className="px-5 py-3">
+                        {band ? (
+                          <Pill tone={band.tone}>{band.label}</Pill>
+                        ) : (
+                          <span className="text-ink-soft">No band</span>
+                        )}
+                      </td>
                       <td className="px-5 py-3">
                         <Pill tone={s.tone}>{s.label}</Pill>
                       </td>

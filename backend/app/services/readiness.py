@@ -65,14 +65,17 @@ def score_readiness(
     unverified_quotes: Collection[str] = (),
 ) -> ReadinessReport:
     """Score evidence coverage. Facts whose quote failed verification don't count, so a
-    hallucinated fact can never raise the score."""
+    hallucinated fact can never raise the score. Nor do facts that help the other side."""
     today = today or date.today()
     unverified = set(unverified_quotes)
     counts = {e: 0 for e in Element}
-    excluded = 0
+    excluded = adverse = 0
     for fact in extracted.facts:
         if fact.source.quote in unverified:
             excluded += 1
+            continue
+        if fact.stance == "undermines":
+            adverse += 1
             continue
         counts[fact.element] += 1
 
@@ -90,4 +93,5 @@ def score_readiness(
         flags=limitation_flags(breach_date, today),
         missing=[e.element for e in elements if e.status == "missing"],
         excluded_facts=excluded,
+        adverse_facts=adverse,
     )

@@ -16,6 +16,10 @@ Rules:
   short verbatim quote. Facts from the client's description use document_id 0.
 - Tag each fact with the claim element it evidences: contract_formed, terms_identified,
   breach, loss, causation, or pre_action (letters before claim, pre-action correspondence).
+  What the contract says (price, quality, deadlines) is terms_identified, not breach or loss.
+- Set each fact's stance from the client's point of view. Use "undermines" when it helps the
+  other side on that element: a denial, a set-off, or their claim that the client caused the
+  problem. Include these facts: the solicitor needs to see them.
 - Legal issues may cite only the <provision> elements provided, by their exact id, with a
   short verbatim quote from that provision. The provisions were found by keyword search and
   some may be irrelevant: leave those out. Do not cite case law or any other source.
