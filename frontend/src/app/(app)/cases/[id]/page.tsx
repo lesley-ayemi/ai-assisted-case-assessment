@@ -13,6 +13,7 @@ import AssessmentSummary from "@/components/AssessmentSummary";
 import CaseDetails from "@/components/CaseDetails";
 import ClientAccount from "@/components/ClientAccount";
 import DocumentsPanel from "@/components/DocumentsPanel";
+import CaseLawPanel from "@/components/CaseLawPanel";
 import LegislationPanel from "@/components/LegislationPanel";
 import NotFoundPanel from "@/components/NotFoundPanel";
 import QuestionsPanel from "@/components/QuestionsPanel";
@@ -154,6 +155,7 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
             <AssessmentView
               assessment={latest}
               caseDocs={c.documents}
+              caseLaw={<CaseLawPanel c={c} assessment={latest} onChange={load} />}
               busy={!!busy}
               onReview={(decision, note) => run("review", () => api.review(caseId, latest.id, decision, note))}
             />
@@ -176,11 +178,13 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
 function AssessmentView({
   assessment: a,
   caseDocs,
+  caseLaw,
   busy,
   onReview,
 }: {
   assessment: Assessment;
   caseDocs: Case["documents"];
+  caseLaw: React.ReactNode;
   busy: boolean;
   onReview: (decision: string, note: string) => void;
 }) {
@@ -275,6 +279,8 @@ function AssessmentView({
       </Card>
 
       <LegislationPanel assessment={a} />
+
+      {caseLaw}
 
       {a.facts.open_questions.length > 0 && (
         <QuestionsPanel assessmentId={a.id} questions={a.facts.open_questions} />

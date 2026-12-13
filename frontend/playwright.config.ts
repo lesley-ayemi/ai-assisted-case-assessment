@@ -4,6 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // own ports, so an ordinary dev setup on 8000/3000 can keep running alongside.
 const API_PORT = 8010;
 const WEB_PORT = 3010;
+const CASELAW_PORT = 8011;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -19,12 +20,19 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
+      // Stands in for Find Case Law, with one invented judgment, so tests never call the real site.
+      command: `python3 -m http.server ${CASELAW_PORT} --directory e2e/fixtures/caselaw`,
+      url: `http://localhost:${CASELAW_PORT}/ewhc/comm/2099/1/data.xml`,
+      reuseExistingServer: false,
+    },
+    {
       command: `rm -f e2e.db && .venv/bin/uvicorn app.main:app --port ${API_PORT}`,
       cwd: "../backend",
       url: `http://localhost:${API_PORT}/health`,
       env: {
         DATABASE_URL: "sqlite:///./e2e.db",
         LLM_PROVIDER: "stub",
+        CASELAW_URL: `http://localhost:${CASELAW_PORT}`,
         CORS_ORIGINS: `["http://localhost:${WEB_PORT}"]`,
       },
       reuseExistingServer: false,

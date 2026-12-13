@@ -334,3 +334,41 @@ test("a client sends a dispute through the public form and the firm receives it"
   await expect(page.getByRole("link", { name: "sam@northgate.example" })).toBeVisible();
   await expect(page.getByRole("button", { name: "View order.txt" })).toBeVisible();
 });
+
+test("a solicitor adds a judgment, and only an exact quote is accepted", async ({ page, request }) => {
+  const api = "http://localhost:8010";
+  const created = await request.post(`${api}/cases`, {
+    data: { title: "Case law test", client_name: "A Ltd", counterparty: "B Ltd", description: "They sent cracked goods." },
+  });
+  const { id } = await created.json();
+  await request.post(`${api}/cases/${id}/assessments`);
+  await page.goto(`/cases/${id}`);
+  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Case law" }) }).last();
+
+  // Suggested searches open Find Case Law itself
+  await expect(panel.getByRole("link", { name: /Sale of Goods Act 1979, s\./ }).first()).toHaveAttribute(
+    "href",
+    /^https:\/\/caselaw\.nationalarchives\.gov\.uk\/search\?query=%22Sale\+of\+Goods\+Act\+1979%22/,
+  );
+
+  await panel.getByRole("button", { name: "Add a judgment" }).click();
+  await panel.getByLabel("Judgment").fill("[2099] EWHC 1 (Comm)");
+  await panel.getByLabel("Quote").fill("The worktops were of satisfactory quality, and the claim fails.");
+  await panel.getByRole("button", { name: "Check and add" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Those words aren't in Example Kitchens Ltd v Example Stone Ltd");
+
+  // The form keeps what was typed, so the quote can be corrected
+  await expect(panel.getByLabel("Judgment")).toHaveValue("[2099] EWHC 1 (Comm)");
+  await panel.getByLabel("Quote").fill("The worktops were not of satisfactory quality");
+  await panel.getByLabel(/Why it matters/).fill("Same defect as here.");
+  await panel.getByRole("button", { name: "Check and add" }).click();
+  const added = panel.getByRole("list", { name: "Judgments" }).getByRole("listitem");
+  await expect(added).toContainText("found word for word in paragraph 2");
+  await expect(added).toContainText("[2099] EWHC 1 (Comm), The Commercial Court, 1 February 2099");
+  await expect(panel).toContainText("Open Justice - Licence v2.0");
+
+  await panel.getByRole("button", { name: /^Check .* again$/ }).click();
+  await expect(added).toContainText("found word for word");
+  await panel.getByRole("button", { name: /^Remove / }).click();
+  await expect(added).toHaveCount(0);
+});

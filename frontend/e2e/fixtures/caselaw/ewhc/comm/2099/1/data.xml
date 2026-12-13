@@ -1,0 +1,27 @@
+<akomaNtoso xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0" xmlns:uk="https://caselaw.nationalarchives.gov.uk/akn">
+  <!-- Invented for tests, in the format Find Case Law uses. Not a real judgment. -->
+  <judgment name="judgment">
+    <meta>
+      <identification source="#tna">
+        <FRBRWork>
+          <FRBRdate date="2099-02-01" name="judgment"/>
+          <FRBRauthor href="#ewhc-comm"/>
+          <FRBRname value="Example Kitchens Ltd v Example Stone Ltd"/>
+        </FRBRWork>
+      </identification>
+      <references source="#tna">
+        <TLCOrganization eId="ewhc-comm" showAs="The Commercial Court"/>
+        <TLCOrganization eId="tna" showAs="The National Archives"/>
+      </references>
+      <proprietary source="#"><uk:cite>[2099] EWHC 1 (Comm)</uk:cite></proprietary>
+    </meta>
+    <judgmentBody>
+      <decision>
+        <paragraph eId="lvl_1"><num>A.</num><content><p>Introduction</p></content></paragraph>
+        <paragraph eId="para_1"><num>1.</num><content><p>The buyer ordered stone worktops.</p><p>They arrived cracked.</p></content></paragraph>
+        <paragraph eId="para_2"><num>2.</num><content><p>The worktops were <b>not</b> of satisfactory quality<authorialNote marker="1"><p>See the report.</p></authorialNote>, and the seller’s storage theory fails.</p></content></paragraph>
+        <paragraph eId="para_3"><num>3.</num><content><p>The claim succeeds.</p></content></paragraph>
+      </decision>
+    </judgmentBody>
+  </judgment>
+</akomaNtoso>

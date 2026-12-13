@@ -36,5 +36,9 @@ class Settings(BaseSettings):
     # the visitor (Render: cf-connecting-ip). Unset: the connection's own address is used.
     client_ip_header: str | None = None
 
+    # Find Case Law. Only tests change the address.
+    caselaw_url: str = "https://caselaw.nationalarchives.gov.uk"
+    caselaw_per_hour: int = 60
+
 
 settings = Settings()

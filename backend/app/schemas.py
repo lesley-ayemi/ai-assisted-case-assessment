@@ -67,6 +67,31 @@ class IntakeOut(BaseModel):
     submitted_at: datetime
 
 
+class JudgmentCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    source: str = Field(min_length=1, max_length=300, description="Find Case Law link or neutral citation")
+    quote: str = Field(min_length=20, max_length=2000)  # long enough to mean something
+    note: str = Field(default="", max_length=1000)
+
+
+class JudgmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    url: str
+    title: str
+    citation: str
+    court: str
+    decided: date | None
+    quote: str
+    note: str
+    paragraph: str  # blank if the quote runs across paragraphs
+    paragraph_id: str
+    verified: bool
+    checked_at: datetime
+
+
 class DocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -94,6 +119,7 @@ class CaseOut(BaseModel):
     created_at: datetime
     documents: list[DocumentOut] = []
     triage_band: TriageBand | None = None
+    judgments: list[JudgmentOut] = []
     intake: IntakeOut | None = None  # set if the client sent it through the public form
 
 

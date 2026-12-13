@@ -35,6 +35,9 @@ class Case(Base):
         back_populates="case", cascade="all, delete-orphan"
     )
 
+    judgments: Mapped[list["CaseJudgment"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan", order_by="CaseJudgment.id"
+    )
     intake: Mapped["Intake | None"] = relationship(
         back_populates="case", cascade="all, delete-orphan"
     )
@@ -62,6 +65,29 @@ class Intake(Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     case: Mapped[Case] = relationship(back_populates="intake")
+
+
+class CaseJudgment(Base):
+    """A judgment the solicitor added. Only the quote is kept, never the judgment's text."""
+
+    __tablename__ = "case_judgments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"))
+    uri: Mapped[str] = mapped_column(String(200))
+    url: Mapped[str] = mapped_column(String(300))
+    title: Mapped[str] = mapped_column(Text)
+    citation: Mapped[str] = mapped_column(String(100), default="")
+    court: Mapped[str] = mapped_column(String(200), default="")
+    decided: Mapped[date | None] = mapped_column(Date, nullable=True)
+    quote: Mapped[str] = mapped_column(Text)
+    note: Mapped[str] = mapped_column(Text, default="")
+    paragraph: Mapped[str] = mapped_column(String(40), default="")
+    paragraph_id: Mapped[str] = mapped_column(String(80), default="")
+    verified: Mapped[bool] = mapped_column(default=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    case: Mapped[Case] = relationship(back_populates="judgments")
 
 
 class Document(Base):

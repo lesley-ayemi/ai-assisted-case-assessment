@@ -286,6 +286,30 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
         add(f'<p class="quote">&#8220;{_e(issue.quote)}&#8221;</p>')
         add(f'<p class="src">{check}</p>')
 
+    # ---- Case law ----
+    if case.judgments:
+        add("<h2>Case law added by the solicitor</h2>")
+        for j in case.judgments:
+            meta = ", ".join(x for x in (j.citation, j.court, _date(j.decided) if j.decided else "") if x)
+            check = (
+                '<span class="ok">Quote found in the judgment</span>'
+                if j.verified
+                else '<span class="bad">Quote not found in the current version of the judgment</span>'
+            )
+            where = f"Paragraph {_e(j.paragraph)}. " if j.paragraph else ""
+            add(f'<p class="statement">{_e(j.title)}</p><p class="muted">{_e(meta)}</p>')
+            if j.note:
+                add(f"<p>{_e(j.note)}</p>")
+            add(f'<p class="quote">&#8220;{_e(j.quote)}&#8221;</p>')
+            add(
+                f'<p class="src">{where}{check} on {_date(j.checked_at)}.<br/>'
+                f'<span class="faint">{_e(j.url)}</span></p>'
+            )
+        add(
+            '<p class="muted">Chosen by the solicitor; no AI was used to find or read these judgments. The check '
+            "confirms the words, not that the judgment supports the point or is still good law.</p>"
+        )
+
     # ---- Open questions ----
     add("<h2>Questions for the solicitor</h2>")
     if a.facts.open_questions:
@@ -332,11 +356,17 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
                 f"<span class='faint'>{_e(s.url)}</span></td><td class='muted'>{how}</td></tr>"
             )
         add("</table>")
+    judgments_credit = (
+        " Contains information licensed under the Open Justice - Licence v2.0 "
+        "(https://caselaw.nationalarchives.gov.uk/open-justice-licence)."
+        if case.judgments
+        else ""
+    )
     add(
         '<p class="faint" style="margin-top:8pt;">Statutory text from legislation.gov.uk, contains public sector '
-        "information licensed under the Open Government Licence v3.0. Facts were extracted automatically and "
-        "must be checked against the original documents before being relied on. This report does not assess "
-        "the merits of the claim and is not legal advice.</p>"
+        f"information licensed under the Open Government Licence v3.0.{judgments_credit} Facts were extracted automatically and "
+        "must be checked against the original documents before being relied on. This report does not predict "
+        "the outcome of the claim and is not legal advice.</p>"
     )
     return "\n".join(out)
 

@@ -24,6 +24,8 @@ export type Case = {
   documents: DocumentOut[];
   /** From the latest assessment; null if there is none or the solicitor rejected it. */
   triage_band: TriageBand | null;
+  /** Added by the solicitor, each with a quote checked against the judgment. */
+  judgments: Judgment[];
   /** Set if the client sent the case in through the public form. Contact fields are blank on the public demo. */
   intake: {
     reference: string;
@@ -41,6 +43,22 @@ export type Triage = {
   evidenced: number;
   total: number;
   reasons: { kind: "shown" | "gap" | "against"; text: string }[];
+};
+
+export type Judgment = {
+  id: number;
+  url: string;
+  title: string;
+  citation: string;
+  court: string;
+  decided: string | null;
+  quote: string;
+  note: string;
+  /** Paragraph number, blank if the quote runs across paragraphs. */
+  paragraph: string;
+  paragraph_id: string;
+  verified: boolean;
+  checked_at: string;
 };
 
 export type Matter = "unpaid" | "goods" | "services" | "ended" | "other";
@@ -176,6 +194,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const body = await res.json().catch(() => ({}));
     throw new ApiError(body.detail ?? `Request failed (${res.status})`, res.status);
   }
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 
@@ -206,6 +225,12 @@ export const api = {
   },
   getDocument: (caseId: number, documentId: number) =>
     request<DocumentOut & { text: string }>(`/cases/${caseId}/documents/${documentId}`),
+  addJudgment: (caseId: number, body: { source: string; quote: string; note: string }) =>
+    request<Judgment>(`/cases/${caseId}/judgments`, json(body)),
+  checkJudgment: (caseId: number, id: number) =>
+    request<Judgment>(`/cases/${caseId}/judgments/${id}/check`, { method: "POST" }),
+  removeJudgment: (caseId: number, id: number) =>
+    request<void>(`/cases/${caseId}/judgments/${id}`, { method: "DELETE" }),
   listAssessments: (caseId: number) => request<Assessment[]>(`/cases/${caseId}/assessments`),
   runAssessment: (caseId: number) =>
     request<Assessment>(`/cases/${caseId}/assessments`, { method: "POST" }),

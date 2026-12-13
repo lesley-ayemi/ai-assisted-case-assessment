@@ -29,6 +29,7 @@ Screenshots were captured in stub mode (no API key), so the facts are whole line
 | Hallucination check: every quote must appear verbatim in its cited document, and facts that fail don't count toward the score | `unverified_quotes()` |
 | Legal RAG: BM25 retrieval over 57 statutory provisions, with lay-to-legal query expansion | `backend/app/services/legal_search.py` |
 | Citation check: every statutory citation must be a retrieved provision and quote it verbatim | `unverified_citations()` |
+| Solicitor-led case law: a judgment is added only if the quote appears in it word for word on [Find Case Law](https://caselaw.nationalarchives.gov.uk) | `backend/app/services/caselaw.py` |
 | Public client intake form (`/intake`): questions and documents in, a reference number out, with size, file and hourly limits | `backend/app/routers/intake.py`, `frontend/src/app/intake/` |
 | Merit triage band (weak / unclear / promising) with reasons, set by a fixed rule and never shown as a percentage. Facts that help the other side are listed against it and never raise it | `backend/app/services/triage.py` |
 | Explainable, deterministic evidence-readiness score (not a win probability) | `backend/app/services/readiness.py` |
@@ -198,6 +199,8 @@ Caveats: 13 labels is a small sample, and the expansion table and retrieval desi
 - [x] Evidence-readiness score and limitation check
 - [x] Merit triage band with reasons
 - [x] Public client intake form
+- [x] Solicitor-led case law with word-for-word quote checks
+- [ ] Automatic case law search (needs a computational analysis licence from The National Archives)
 - [x] Solicitor review with audit trail
 - [x] Eval harness with 20 fictional cases
 - [x] Legal RAG over legislation.gov.uk with citation checking and an offline retrieval eval

@@ -301,7 +301,10 @@ export default function Landing() {
                 It doesn&apos;t give legal advice. A solicitor reviews every assessment, and the review is
                 recorded.
               </li>
-              <li>It doesn&apos;t include case law. Statutory text comes from legislation.gov.uk only.</li>
+              <li>
+                It doesn&apos;t search case law for you. A solicitor picks any judgments, and each quote is checked word
+                for word against Find Case Law.
+              </li>
             </ul>
           </div>
         </section>
