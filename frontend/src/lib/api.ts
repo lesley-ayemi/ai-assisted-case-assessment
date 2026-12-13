@@ -24,6 +24,14 @@ export type Case = {
   documents: DocumentOut[];
   /** From the latest assessment; null if there is none or the solicitor rejected it. */
   triage_band: TriageBand | null;
+  /** Set if the client sent the case in through the public form. Contact fields are blank on the public demo. */
+  intake: {
+    reference: string;
+    contact_name: string;
+    contact_email: string;
+    contact_phone: string;
+    submitted_at: string;
+  } | null;
 };
 
 export type TriageBand = "weak" | "unclear" | "promising";
@@ -33,6 +41,24 @@ export type Triage = {
   evidenced: number;
   total: number;
   reasons: { kind: "shown" | "gap" | "against"; text: string }[];
+};
+
+export type Matter = "unpaid" | "goods" | "services" | "ended" | "other";
+
+/** Mirrors IntakeAnswers in backend/app/schemas.py. */
+export type IntakeAnswers = {
+  matter: Matter;
+  counterparty: string;
+  agreed: string;
+  went_wrong: string;
+  breach_date: string | null;
+  cost: string;
+  contacted: string;
+  client_name: string;
+  contact_name: string;
+  contact_email: string;
+  contact_phone: string;
+  understood: boolean;
 };
 
 export type CaseCreate = Pick<
@@ -159,11 +185,18 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-export type Health = { status: string; product: string; extraction: "anthropic" | "stub" };
+export type Health = { status: string; product: string; extraction: "anthropic" | "stub"; demo: boolean };
 
 export const api = {
   health: () => request<Health>("/health"),
   listCases: () => request<Case[]>("/cases"),
+  submitIntake: (answers: IntakeAnswers, files: File[], website: string) => {
+    const form = new FormData();
+    form.append("answers", JSON.stringify(answers));
+    form.append("website", website);
+    files.forEach((f) => form.append("files", f));
+    return request<{ reference: string }>("/intake", { method: "POST", body: form });
+  },
   getCase: (id: number) => request<Case>(`/cases/${id}`),
   createCase: (body: CaseCreate) => request<Case>("/cases", json(body)),
   uploadDocument: (caseId: number, file: File) => {

@@ -281,3 +281,56 @@ test("a slow API shows a waking-up notice that goes once it answers", async ({ p
   await expect(notice).toBeVisible({ timeout: 8000 });
   await expect(notice).toBeHidden({ timeout: 8000 });
 });
+
+test("a client sends a dispute through the public form and the firm receives it", async ({ page }) => {
+  await page.goto("/intake");
+  await expect(page.getByRole("heading", { name: "Tell us about your dispute" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /cases/i })).toHaveCount(0); // no way into the firm's side
+
+  // Step 1 won't continue until the required answers are given
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "What happened" })).toBeVisible();
+  await page.getByRole("radio", { name: "Goods were faulty or never arrived" }).check();
+  await page.getByLabel("Who is the dispute with?").fill("Intake Test Supplies Ltd");
+  await page.getByLabel("What was agreed?").fill("We ordered 40 desks under a signed agreement.");
+  await page.getByLabel("What went wrong?").fill("Twelve desks arrived cracked.");
+  await page.getByLabel(/When did it go wrong/).fill("12/09/2019");
+  await expect(page.getByText(/Limitation period/)).toHaveCount(0); // that's for a solicitor to say
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // Step 2: a file it can't take is refused with a reason, the rest are kept
+  await page.getByLabel("Add documents").setInputFiles([
+    { name: "order.txt", mimeType: "text/plain", buffer: Buffer.from("PURCHASE ORDER for 40 desks") },
+    { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("x") },
+  ]);
+  await expect(page.getByText("photo.png isn't a PDF, text or email file.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Files to send" }).getByRole("listitem")).toHaveCount(1);
+
+  // Going back keeps the answers
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByLabel("What went wrong?")).toHaveValue("Twelve desks arrived cracked.");
+  await expect(page.getByLabel(/When did it go wrong/)).toHaveValue("12/09/2019");
+  await expect(page.getByRole("radio", { name: "Goods were faulty or never arrived" })).toBeChecked();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await page.getByLabel("Who has the claim?").fill("Northgate Studios");
+  await page.getByLabel("Your name").fill("Sam Okoro");
+  await page.getByLabel("Email").fill("sam@northgate.example");
+  await page.getByRole("button", { name: "Send to the firm" }).click(); // box not ticked: stays put
+  await expect(page.getByRole("heading", { name: "About you", exact: true })).toBeVisible();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Send to the firm" }).click();
+
+  await expect(page.getByRole("heading", { name: "We have your details" })).toBeVisible();
+  const reference = (await page.getByText(/^CQ-[A-Z0-9]{8}$/).textContent())!;
+
+  // The firm sees it at the Intake stage, marked as sent by the client
+  await page.goto("/cases?status=intake");
+  const row = page.getByRole("row").filter({ hasText: "Intake Test Supplies Ltd" });
+  await expect(row).toContainText("Sent by the client");
+  await row.getByRole("link").click();
+  await expect(page.getByText(reference)).toBeVisible();
+  await expect(page.getByRole("link", { name: "sam@northgate.example" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View order.txt" })).toBeVisible();
+});

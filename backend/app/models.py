@@ -35,6 +35,10 @@ class Case(Base):
         back_populates="case", cascade="all, delete-orphan"
     )
 
+    intake: Mapped["Intake | None"] = relationship(
+        back_populates="case", cascade="all, delete-orphan"
+    )
+
     @property
     def triage_band(self) -> str | None:
         """Band from the latest assessment, unless the solicitor rejected that assessment."""
@@ -42,6 +46,22 @@ class Case(Base):
         if latest is None or latest.review_status == "rejected":
             return None
         return (latest.readiness.get("triage") or {}).get("band")
+
+
+class Intake(Base):
+    """Contact details for a case a client sent in through the public form."""
+
+    __tablename__ = "intakes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), unique=True)
+    reference: Mapped[str] = mapped_column(String(16), unique=True)
+    contact_name: Mapped[str] = mapped_column(String(200), default="")
+    contact_email: Mapped[str] = mapped_column(String(254), default="")
+    contact_phone: Mapped[str] = mapped_column(String(40), default="")
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    case: Mapped[Case] = relationship(back_populates="intake")
 
 
 class Document(Base):

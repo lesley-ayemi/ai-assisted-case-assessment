@@ -4,7 +4,7 @@ import { CircleAlert, LoaderCircle, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { api } from "@/lib/api";
 
-const ACCEPT = [".pdf", ".txt", ".md", ".eml"];
+export const ACCEPT = [".pdf", ".txt", ".md", ".eml"];
 const MAX_BYTES = 20 * 1024 * 1024; // matches the backend limit
 
 type Item = { key: string; name: string; size: number; state: "waiting" | "uploading" | "error"; error?: string };

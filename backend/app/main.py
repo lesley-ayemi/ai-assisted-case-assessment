@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import models  # noqa: F401  (registers tables)
 from app.config import settings
 from app.db import Base, SessionLocal, engine
-from app.routers import cases, legislation
+from app.routers import cases, intake, legislation
 from app.seed import seed_demo
 
 
@@ -21,6 +21,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title=f"{settings.product_name} API", lifespan=lifespan)
+app.add_middleware(intake.IntakeSizeLimit)  # inside CORS, so the browser can read a refusal
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -29,9 +30,15 @@ app.add_middleware(
 )
 app.include_router(cases.router)
 app.include_router(legislation.router)
+app.include_router(intake.router)
 
 
 @app.get("/health")
 def health():
     # extraction tells the UI whether assessments use the model or the keyword stub.
-    return {"status": "ok", "product": settings.product_name, "extraction": settings.llm_provider}
+    return {
+        "status": "ok",
+        "product": settings.product_name,
+        "extraction": settings.llm_provider,
+        "demo": settings.demo_seed,
+    }

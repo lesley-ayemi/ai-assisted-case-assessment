@@ -106,6 +106,26 @@ export default function CaseDetails({ c }: { c: Case }) {
         )}
       </div>
 
+      {c.intake && (
+        <div className="mt-5 border-t border-line-soft pt-5 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-medium">Sent by the client</h3>
+            <span className="text-xs text-ink-soft">{c.intake.reference}</span>
+          </div>
+          {c.intake.contact_email ? (
+            <div className="mt-2 space-y-0.5 break-words">
+              <p>{c.intake.contact_name}</p>
+              <a href={`mailto:${c.intake.contact_email}`} className="text-brand underline underline-offset-2">
+                {c.intake.contact_email}
+              </a>
+              {c.intake.contact_phone && <p>{c.intake.contact_phone}</p>}
+            </div>
+          ) : (
+            <p className="mt-2 text-ink-soft">Contact details aren&apos;t kept in this public demo.</p>
+          )}
+        </div>
+      )}
+
       <p className="mt-5 border-t border-line-soft pt-3 text-xs text-ink-soft">
         Opened {longDate(new Date(c.created_at))}
       </p>

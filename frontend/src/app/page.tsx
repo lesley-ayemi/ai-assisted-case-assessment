@@ -328,6 +328,12 @@ export default function Landing() {
               >
                 Browse cases
               </Link>
+              <Link
+                href="/intake"
+                className="rounded-md border border-white/30 px-5 py-2.5 text-sm font-medium hover:border-white/60"
+              >
+                See the client form
+              </Link>
             </div>
           </div>
         </section>

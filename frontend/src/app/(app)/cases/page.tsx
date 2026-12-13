@@ -1,4 +1,4 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, ExternalLink, Plus } from "lucide-react";
 import Link from "next/link";
 import { btn, caseStatus, Pill, TRIAGE_BAND } from "@/components/ui";
 import { api, type Case } from "@/lib/api";
@@ -73,10 +73,16 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
           <h1 className="text-2xl font-semibold tracking-tight">Cases</h1>
           <p className="mt-1 text-sm text-ink-soft">Contract disputes being assessed for evidence readiness.</p>
         </div>
-        <Link href="/cases/new" className={btn.primary}>
-          <Plus size={16} aria-hidden />
-          New case
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <a href="/intake" target="_blank" rel="noopener" className={btn.secondary}>
+            <ExternalLink size={15} aria-hidden />
+            Client form
+          </a>
+          <Link href="/cases/new" className={btn.primary}>
+            <Plus size={16} aria-hidden />
+            New case
+          </Link>
+        </div>
       </div>
 
       {error && (
@@ -155,6 +161,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
                         <p className="text-ink-soft">
                           {c.client_name} v {c.counterparty}
                         </p>
+                        {c.intake && <p className="mt-0.5 text-xs text-brand">Sent by the client</p>}
                       </td>
                       <td className="px-5 py-3 whitespace-nowrap tabular-nums">{c.breach_date ? date(c.breach_date) : "Unknown"}</td>
                       <td className="px-5 py-3 tabular-nums">{c.documents.length}</td>

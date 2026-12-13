@@ -18,6 +18,8 @@ services:
         value: stub # remove, and set ANTHROPIC_API_KEY, to use the real model
       - key: DEMO_SEED
         value: "true"
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip # so the client form's limit is per visitor, not per proxy
       - key: CORS_ORIGINS
         value: '["https://caseiq-snop.onrender.com"]' # the frontend's address
 

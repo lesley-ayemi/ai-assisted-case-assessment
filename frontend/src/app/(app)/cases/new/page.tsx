@@ -2,8 +2,9 @@
 
 import { FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { cloneElement, useId, useState } from "react";
+import { useState } from "react";
 import DateField from "@/components/DateField";
+import FormField from "@/components/FormField";
 import { btn, field, Spinner } from "@/components/ui";
 import { api, type CaseCreate } from "@/lib/api";
 
@@ -25,32 +26,6 @@ const PROMPTS = [
   "What the client has done about it so far",
   "What it has cost, or will cost",
 ];
-
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactElement<{ id?: string; "aria-describedby"?: string }>;
-}) {
-  const id = useId();
-  const control = cloneElement(children, { id, "aria-describedby": hint ? `${id}-hint` : undefined });
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
-      {hint && (
-        <p id={`${id}-hint`} className="mt-0.5 text-xs text-ink-soft">
-          {hint}
-        </p>
-      )}
-      <div className="mt-1.5">{control}</div>
-    </div>
-  );
-}
 
 function Section({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
   return (
@@ -115,14 +90,14 @@ export default function NewCase() {
         </div>
 
         <Section title="The matter" note="A short name you'll recognise in the case list.">
-          <Field label="Title">
+          <FormField label="Title">
             <input name="title" required defaultValue={values.title} className={field} placeholder="Cracked quartz worktops" />
-          </Field>
+          </FormField>
         </Section>
 
         <Section title="Parties" note="Who you act for, and who the claim is against.">
           <div className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-            <Field label="Client">
+            <FormField label="Client">
               <input
                 name="client_name"
                 required
@@ -130,11 +105,11 @@ export default function NewCase() {
                 className={field}
                 placeholder="Linden Kitchens Ltd"
               />
-            </Field>
+            </FormField>
             <span className="hidden pb-2.5 text-sm text-ink-faint sm:block" aria-hidden>
               v
             </span>
-            <Field label="Counterparty">
+            <FormField label="Counterparty">
               <input
                 name="counterparty"
                 required
@@ -142,15 +117,15 @@ export default function NewCase() {
                 className={field}
                 placeholder="Stoneway Surfaces Ltd"
               />
-            </Field>
+            </FormField>
           </div>
         </Section>
 
         <Section title="The dispute" note="The breach date drives the limitation check. The account is evidence in its own right.">
-          <Field label="Date of alleged breach" hint="Used to check the limitation period. Leave blank if unknown.">
+          <FormField label="Date of alleged breach" hint="Used to check the limitation period. Leave blank if unknown.">
             <DateField name="breach_date" defaultValue={values.breach_date ?? undefined} />
-          </Field>
-          <Field label="What happened?" hint="The client's account, in their own words.">
+          </FormField>
+          <FormField label="What happened?" hint="The client's account, in their own words.">
             <textarea
               name="description"
               required
@@ -159,7 +134,7 @@ export default function NewCase() {
               onChange={(e) => setWords(countWords(e.target.value))}
               className={field}
             />
-          </Field>
+          </FormField>
           <div className="-mt-3 flex flex-wrap items-start justify-between gap-3">
             <ul className="grid gap-x-6 gap-y-1 text-xs text-ink-soft sm:grid-cols-2">
               {PROMPTS.map((p) => (

@@ -26,7 +26,15 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Load fictional demo cases into an empty database on startup (hosted demo).
+    # A demo is open to anyone, so the client form doesn't keep contact details either.
     demo_seed: bool = False
+
+    # Client form limits, per hour.
+    intake_per_visitor: int = 10
+    intake_per_hour: int = 60
+    # Header the hosting proxy sets to the visitor's address, if it overwrites any sent by
+    # the visitor (Render: cf-connecting-ip). Unset: the connection's own address is used.
+    client_ip_header: str | None = None
 
 
 settings = Settings()

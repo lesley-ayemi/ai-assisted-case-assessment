@@ -41,7 +41,10 @@ export default function DateField({
   id,
   "aria-describedby": describedBy,
   defaultValue,
+  forClient = false,
 }: {
+  /** On the public form: plain wording, and no limitation date (that's for a solicitor to give). */
+  forClient?: boolean;
   /** Initial value as an ISO date (YYYY-MM-DD). */
   defaultValue?: string;
   name: string;
@@ -64,7 +67,9 @@ export default function DateField({
     : !date
       ? "Enter a date like 12/09/2025"
       : date > today
-        ? "The breach date can't be in the future"
+        ? forClient
+          ? "This date can't be in the future"
+          : "The breach date can't be in the future"
         : null;
   const valid = date && !error ? date : null;
 
@@ -95,7 +100,7 @@ export default function DateField({
     input.current?.focus();
   }
 
-  const note = valid ? limitationNote(valid) : null;
+  const note = valid && !forClient ? limitationNote(valid) : null;
   const errorId = id ? `${id}-error` : undefined;
 
   return (
@@ -139,7 +144,7 @@ export default function DateField({
       {open && (
         <div
           role="dialog"
-          aria-label="Choose the date of the alleged breach"
+          aria-label={forClient ? "Choose a date" : "Choose the date of the alleged breach"}
           className="absolute top-full left-0 z-20 mt-2 rounded-lg border bg-white p-3 shadow-lg shadow-ink/10"
         >
           <DayPicker

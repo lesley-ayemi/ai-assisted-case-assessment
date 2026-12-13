@@ -29,6 +29,7 @@ Screenshots were captured in stub mode (no API key), so the facts are whole line
 | Hallucination check: every quote must appear verbatim in its cited document, and facts that fail don't count toward the score | `unverified_quotes()` |
 | Legal RAG: BM25 retrieval over 57 statutory provisions, with lay-to-legal query expansion | `backend/app/services/legal_search.py` |
 | Citation check: every statutory citation must be a retrieved provision and quote it verbatim | `unverified_citations()` |
+| Public client intake form (`/intake`): questions and documents in, a reference number out, with size, file and hourly limits | `backend/app/routers/intake.py`, `frontend/src/app/intake/` |
 | Merit triage band (weak / unclear / promising) with reasons, set by a fixed rule and never shown as a percentage. Facts that help the other side are listed against it and never raise it | `backend/app/services/triage.py` |
 | Explainable, deterministic evidence-readiness score (not a win probability) | `backend/app/services/readiness.py` |
 | Limitation Act 1980 s.5 check (six years for simple contracts) | `limitation_flags()` |
@@ -137,6 +138,8 @@ The live demo runs on Render's free plan as two web services, described in [`ren
 - **caseiq-api** (FastAPI): SQLite on the service's own disk, `LLM_PROVIDER=stub` and `DEMO_SEED=true`. The disk is wiped on every restart, so on startup the backend loads three fictional eval cases (one at intake, one awaiting review, one reviewed) and the demo always has something to show. Seeded cases are assessed only in stub mode, so a restart never spends API credit.
 - **caseiq** (Next.js): `NEXT_PUBLIC_API_URL` points at the API, and the API's `CORS_ORIGINS` allows this frontend's address.
 
+The client form at `/intake` is public. `DEMO_SEED=true` also stops it saving contact details, because the demo's case list is open to anyone. Set `CLIENT_IP_HEADER=cf-connecting-ip` on Render so its hourly limit counts visitors rather than the proxy; only name a header your host overwrites, or visitors could fake it.
+
 To use the real model, set `ANTHROPIC_API_KEY` on the API service and remove `LLM_PROVIDER`. For data that survives restarts, set `DATABASE_URL` to a Postgres database: `postgres://` URLs from Render are accepted as they are.
 
 ## Tests and evals
@@ -194,6 +197,7 @@ Caveats: 13 labels is a small sample, and the expansion table and retrieval desi
 - [x] Structured fact extraction with source quotes
 - [x] Evidence-readiness score and limitation check
 - [x] Merit triage band with reasons
+- [x] Public client intake form
 - [x] Solicitor review with audit trail
 - [x] Eval harness with 20 fictional cases
 - [x] Legal RAG over legislation.gov.uk with citation checking and an offline retrieval eval

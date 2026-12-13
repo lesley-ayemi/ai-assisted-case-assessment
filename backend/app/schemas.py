@@ -2,7 +2,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TriageBand = Literal["weak", "unclear", "promising"]
 
@@ -15,6 +15,56 @@ class CaseCreate(BaseModel):
     counterparty: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1)
     breach_date: date | None = None
+
+
+# Kinds of dispute a client can choose, with the wording used in the case title.
+INTAKE_MATTERS = {
+    "unpaid": "Unpaid money",
+    "goods": "Faulty or missing goods",
+    "services": "Poor or unfinished work",
+    "ended": "Contract ended early",
+    "other": "Contract dispute",
+}
+
+
+class IntakeAnswers(BaseModel):
+    """What a client tells the firm on the public form."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    matter: Literal["unpaid", "goods", "services", "ended", "other"]
+    counterparty: str = Field(min_length=1, max_length=150)
+    agreed: str = Field(min_length=1, max_length=5000)
+    went_wrong: str = Field(min_length=1, max_length=5000)
+    breach_date: date | None = None
+    cost: str = Field(default="", max_length=2000)
+    contacted: str = Field(default="", max_length=2000)
+    client_name: str = Field(min_length=1, max_length=200)
+    contact_name: str = Field(min_length=1, max_length=200)
+    contact_email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    contact_phone: str = Field(default="", max_length=40)
+    understood: Literal[True]  # not advice, and not yet a client of the firm
+
+    @field_validator("breach_date")
+    @classmethod
+    def _not_in_future(cls, v: date | None) -> date | None:
+        if v and v > date.today():
+            raise ValueError("can't be in the future")
+        return v
+
+
+class IntakeReceipt(BaseModel):
+    reference: str
+
+
+class IntakeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    reference: str
+    contact_name: str
+    contact_email: str
+    contact_phone: str
+    submitted_at: datetime
 
 
 class DocumentOut(BaseModel):
@@ -44,6 +94,7 @@ class CaseOut(BaseModel):
     created_at: datetime
     documents: list[DocumentOut] = []
     triage_band: TriageBand | None = None
+    intake: IntakeOut | None = None  # set if the client sent it through the public form
 
 
 # ---------- Structured fact extraction (the LLM's output contract) ----------

@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Case, Document
+from app.models import Case, Document, Intake
 from app.routers.cases import review_assessment, run_assessment
 from app.schemas import ReviewDecision
 from app.services.documents import extract_text
@@ -28,6 +28,8 @@ DEMO_CASES = [
     ("07-near-limitation", True, ("approved", "Checked against the hire agreement and final invoice.")),
     ("04-defective-worktops", True, None),
 ]
+# Shown as sent in by the client. The contact is fictional.
+FROM_CLIENT_FORM = "11-description-only"
 
 
 def seed_demo(db: Session, cases_dir: Path = EVAL_CASES) -> int:
@@ -49,6 +51,10 @@ def seed_demo(db: Session, cases_dir: Path = EVAL_CASES) -> int:
             description=spec["description"],
             breach_date=date.fromisoformat(spec["breach_date"]) if spec.get("breach_date") else None,
         )
+        if folder == FROM_CLIENT_FORM:
+            case.intake = Intake(
+                reference="CQ-DEMX2345", contact_name="Sofia Marsh", contact_email="sofia@saffronandsage.example"
+            )
         for name in spec["documents"]:
             text, pages = extract_text((path / name).read_bytes(), "text/plain", name)
             case.documents.append(Document(filename=name, content_type="text/plain", text=text, page_count=pages))
