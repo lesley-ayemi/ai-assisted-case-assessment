@@ -21,6 +21,7 @@ import anthropic
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "backend"))
 
+from app.services.deadlines import EmploymentDates
 from app.services.legal_search import (
     PROVISIONS_PER_CASE,
     search_case,
@@ -43,32 +44,36 @@ def load_case(folder: Path):
 
 # Every retriever gets the same number of results, so embeddings can't win just by adding more.
 RETRIEVERS = {
-    "Hybrid (current)": lambda text, docs: search_hybrid(text, docs, K),
-    "Keywords + expansion": lambda text, docs: search_case(text, docs, K),
-    "Keywords only": lambda text, docs: search_case(text, docs, K, expand=False),
-    "Meaning only": lambda text, docs: search_meaning(text, K),
+    "Hybrid (current)": lambda text, docs, claim: search_hybrid(text, docs, K, claim_type=claim),
+    "Keywords + expansion": lambda text, docs, claim: search_case(text, docs, K, claim_type=claim),
+    "Keywords only": lambda text, docs, claim: search_case(text, docs, K, expand=False, claim_type=claim),
+    "Meaning only": lambda text, docs, claim: search_meaning(text, K, claim),
 }
 
 
-def labelled_sets(folders: list[Path]) -> dict[str, list[tuple[str, str, list[str], list[str]]]]:
-    """Each set's items: (name, the client's words, document texts, expected provision ids)."""
-    cases = []
+def labelled_sets(folders: list[Path]) -> dict[str, tuple[str, list[tuple[str, str, list[str], list[str]]]]]:
+    """Each set's claim type and items: (name, client's words, document texts, expected provision ids)."""
+    cases = {"contract": [], "unfair_dismissal": []}
     for folder in folders:
         spec, docs = load_case(folder)
         if expected := spec["expected"].get("provisions"):
-            cases.append((folder.name, spec["description"], [t for _, _, t in docs], expected))
+            cases[spec.get("claim_type", "contract")].append((folder.name, spec["description"], [t for _, _, t in docs], expected))
     queries = json.loads((ROOT / "retrieval_queries.json").read_text())
     return {
-        "cases": cases,
-        **{split: [(q, q, [], ids) for q, ids in queries[split]] for split in ("choose", "test")},
+        "cases": ("contract", cases["contract"]),
+        **{split: ("contract", [(q, q, [], ids) for q, ids in queries[split]]) for split in ("choose", "test")},
+        "dismissal": (
+            "unfair_dismissal",
+            cases["unfair_dismissal"] + [(q, q, [], ids) for q, ids in queries["dismissal"]],
+        ),
     }
 
 
-def retrieval_metrics(items, search) -> dict:
+def retrieval_metrics(claim_type, items, search) -> dict:
     reciprocal_ranks = []
     misses = []
     for name, text, docs, expected in items:
-        ranked = [h.provision.id for h in search(text, docs)]
+        ranked = [h.provision.id for h in search(text, docs, claim_type)]
         for pid in expected:
             hit = pid in ranked
             reciprocal_ranks.append(1 / (ranked.index(pid) + 1) if hit else 0.0)
@@ -87,7 +92,7 @@ def retrieval_metrics(items, search) -> dict:
 def run_retrieval(folders: list[Path]) -> dict:
     sets = labelled_sets(folders)
     results = {
-        name: {label: retrieval_metrics(items, search) for label, items in sets.items()}
+        name: {label: retrieval_metrics(claim, items, search) for label, (claim, items) in sets.items()}
         for name, search in RETRIEVERS.items()
     }
     print(f"Retrieval: expected provisions in the top {K}, and MRR")
@@ -113,18 +118,26 @@ def run_case(folder: Path) -> dict:
 
     spec, docs = load_case(folder)
     exp = spec["expected"]
-    provisions = [h.provision for h in search_hybrid(spec["description"], [t for _, _, t in docs], K)]
+    claim_type = spec.get("claim_type", "contract")
+    provisions = [h.provision for h in search_hybrid(spec["description"], [t for _, _, t in docs], K, claim_type=claim_type)]
 
     started = time.perf_counter()
-    facts = extract_facts(spec["description"], docs, provisions)
+    facts = extract_facts(spec["description"], docs, provisions, claim_type)
     elapsed = time.perf_counter() - started
 
     breach = date.fromisoformat(spec["breach_date"]) if spec.get("breach_date") else None
     bad_quotes = unverified_quotes(facts, spec["description"], docs)
-    report = score_readiness(facts, breach, today=date.fromisoformat(spec["as_of"]),
-                             unverified_quotes=bad_quotes)
-    triage = triage_claim(facts, breach, today=date.fromisoformat(spec["as_of"]),
-                          unverified_quotes=bad_quotes)
+    rules = {
+        "today": date.fromisoformat(spec["as_of"]),
+        "unverified_quotes": bad_quotes,
+        "claim_type": claim_type,
+        "dates": EmploymentDates(**{
+            k: date.fromisoformat(spec[k2]) if spec.get(k2) else None
+            for k, k2 in [("started", "employment_started"), ("acas_from", "acas_from"), ("acas_to", "acas_to")]
+        }),
+    }
+    report = score_readiness(facts, breach, **rules)
+    triage = triage_claim(facts, breach, **rules)
 
     status = {e.element.value: e.status for e in report.elements}
     all_text = " ".join(f.statement + " " + f.source.quote for f in facts.facts)

@@ -1,7 +1,7 @@
 import { CircleAlert } from "lucide-react";
 import { Card, Pill, type Tone } from "@/components/ui";
-import type { Case } from "@/lib/api";
-import { limitation, longDate, parseISODate, type LimitationStatus } from "@/lib/limitation";
+import { CLAIM_LABELS, type Case, type TimeLimit } from "@/lib/api";
+import { limitation, longDate, parseISODate, span, startOfToday, type LimitationStatus } from "@/lib/limitation";
 
 const STATUS: Record<LimitationStatus, { label: string; tone: Tone; bar: string; text: string }> = {
   ok: { label: "In time", tone: "ok", bar: "bg-ok", text: "text-ok" },
@@ -84,6 +84,52 @@ function LimitationTimeline({ breachISO }: { breachISO: string }) {
   );
 }
 
+/** Six weeks: long enough to contact Acas before the limit ends. Mirrors TRIBUNAL_WARNING_DAYS. */
+const URGENT_DAYS = 42;
+
+function TribunalLimit({ limit }: { limit: TimeLimit }) {
+  const today = startOfToday();
+  const last = parseISODate(limit.last_day);
+  const days = Math.round((last.getTime() - today.getTime()) / 86_400_000);
+  const [tone, label, headline]: [Tone, string, string] = limit.paused_since
+    ? ["warn", "Paused", `Paused since ${longDate(parseISODate(limit.paused_since))}`]
+    : days < 0
+      ? ["bad", "Passed", `Ended ${span(last, today)} ago`]
+      : [
+          days <= URGENT_DAYS ? "warn" : "ok",
+          days <= URGENT_DAYS ? "Urgent" : "In time",
+          days === 0 ? "Today is the last day to claim" : `${span(today, last)} left to start a claim`,
+        ];
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">Tribunal time limit</h3>
+        <Pill tone={tone}>{label}</Pill>
+      </div>
+      <p className={`mt-2 text-sm font-medium ${{ ok: "text-ok", warn: "text-warn", bad: "text-bad" }[tone as "ok"]}`}>
+        {headline}
+      </p>
+      <p className="mt-1 text-sm">
+        {limit.paused_since
+          ? "Acas early conciliation has started. The last day depends on the certificate date."
+          : `Last day: ${longDate(last)}${limit.extended ? ", with time added by Acas early conciliation" : ""}.`}
+      </p>
+      <p className="mt-3 text-xs text-ink-faint">
+        {limit.months === 6 ? "Six months" : "Three months"} less a day, Employment Rights Act 1996, s.111.
+      </p>
+    </div>
+  );
+}
+
+function DateRow({ label, iso }: { label: string; iso: string | null }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-ink-soft">{label}</dt>
+      <dd className="text-right font-medium">{iso ? shortDate(parseISODate(iso)) : "Not given"}</dd>
+    </div>
+  );
+}
+
 export default function CaseDetails({ c }: { c: Case }) {
   return (
     <Card title="Case details">
@@ -96,7 +142,28 @@ export default function CaseDetails({ c }: { c: Case }) {
       </div>
 
       <div className="mt-5 border-t border-line-soft pt-5">
-        {c.breach_date ? (
+        {c.claim_type === "unfair_dismissal" ? (
+          <>
+            <dl className="mb-5 space-y-1.5 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-soft">Claim</dt>
+                <dd className="font-medium">{CLAIM_LABELS[c.claim_type]}</dd>
+              </div>
+              <DateRow label="Employment started" iso={c.employment_started} />
+              <DateRow label="Employment ended" iso={c.breach_date} />
+              {c.acas_from && <DateRow label="Acas contacted" iso={c.acas_from} />}
+              {c.acas_from && <DateRow label="Acas certificate" iso={c.acas_to} />}
+            </dl>
+            {c.time_limit ? (
+              <TribunalLimit limit={c.time_limit} />
+            ) : (
+              <div className="flex gap-2 rounded-md bg-warn-tint px-3 py-2.5 text-sm text-warn">
+                <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
+                <p>End date unknown, so the tribunal time limit can&apos;t be checked yet.</p>
+              </div>
+            )}
+          </>
+        ) : c.breach_date ? (
           <LimitationTimeline breachISO={c.breach_date} />
         ) : (
           <div className="flex gap-2 rounded-md bg-warn-tint px-3 py-2.5 text-sm text-warn">

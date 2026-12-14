@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.models import Assessment, Case, Document
+from app.models import Assessment, Case, ClaimDetails, Document
 from app.schemas import (
     AssessmentOut,
     CaseCreate,
@@ -19,9 +19,10 @@ from app.schemas import (
     Verification,
 )
 from app.services import extraction, stub_extraction
+from app.services.claims import CLAIMS
 from app.services.documents import UnsupportedDocument, extract_text
 from app.services.legal_search import get_provision, search_hybrid
-from app.services.readiness import LIMITATION_PROVISION_ID, score_readiness
+from app.services.readiness import score_readiness
 from app.services.report import build_report_pdf
 from app.services.triage import triage_claim
 
@@ -46,7 +47,10 @@ def _get_assessment(db: Session, case_id: int, assessment_id: int) -> Assessment
 
 @router.post("", response_model=CaseOut, status_code=201)
 def create_case(body: CaseCreate, db: Session = Depends(get_db)):
-    case = Case(**body.model_dump())
+    employment = {"claim_type", "employment_started", "acas_from", "acas_to"}
+    case = Case(**body.model_dump(exclude=employment))
+    if body.claim_type != "contract":
+        case.claim = ClaimDetails(**body.model_dump(include=employment))
     db.add(case)
     db.commit()
     db.refresh(case)
@@ -101,15 +105,16 @@ def run_assessment(case_id: int, db: Session = Depends(get_db)):
     case = _get_case(db, case_id)
     docs = [(d.id, d.filename, d.text) for d in case.documents]
 
-    hits = search_hybrid(case.description, [text for _, _, text in docs])
+    claim_type = case.claim_type
+    hits = search_hybrid(case.description, [text for _, _, text in docs], claim_type=claim_type)
     provisions = [h.provision for h in hits]
 
     stub = settings.llm_provider == "stub"
     try:
         if stub:
-            facts = stub_extraction.extract_facts(case.description, docs, provisions)
+            facts = stub_extraction.extract_facts(case.description, docs, provisions, claim_type)
         else:
-            facts = extraction.extract_facts(case.description, docs, provisions)
+            facts = extraction.extract_facts(case.description, docs, provisions, claim_type)
     except extraction.ExtractionRefused as e:
         raise HTTPException(422, str(e)) from e
 
@@ -118,18 +123,22 @@ def run_assessment(case_id: int, db: Session = Depends(get_db)):
                      url=h.provision.url, via=h.via, score=h.score)
         for h in hits
     ]
-    limitation = get_provision(LIMITATION_PROVISION_ID)
-    if limitation and limitation.id not in {s.id for s in sources}:
-        sources.append(ProvisionRef(id=limitation.id, citation=limitation.citation,
-                                    title=limitation.title, url=limitation.url, via="rule"))
+    found = {s.id for s in sources}
+    for provision_id in CLAIMS[claim_type].rule_provisions:
+        p = get_provision(provision_id)
+        if p and p.id not in found:
+            sources.append(ProvisionRef(id=p.id, citation=p.citation, title=p.title, url=p.url, via="rule"))
     verification = Verification(
         unverified_quotes=extraction.unverified_quotes(facts, case.description, docs),
         unverified_citations=extraction.unverified_citations(facts, provisions),
     )
-    readiness = score_readiness(facts, case.breach_date,
-                                unverified_quotes=verification.unverified_quotes)
-    readiness.triage = triage_claim(facts, case.breach_date,
-                                    unverified_quotes=verification.unverified_quotes)
+    rules = {
+        "unverified_quotes": verification.unverified_quotes,
+        "claim_type": claim_type,
+        "dates": case.employment_dates,
+    }
+    readiness = score_readiness(facts, case.breach_date, **rules)
+    readiness.triage = triage_claim(facts, case.breach_date, **rules)
 
     assessment = Assessment(
         case=case,

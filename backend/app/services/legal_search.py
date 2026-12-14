@@ -19,6 +19,8 @@ from typing import Literal, Protocol
 
 import numpy as np
 
+from app.schemas import ClaimType
+from app.services.claims import CLAIMS
 from app.services.embeddings import MODEL_DIR, embed
 
 CORPUS_PATH = Path(__file__).resolve().parents[2] / "data" / "legislation" / "sections.json"
@@ -55,6 +57,13 @@ EXPANSIONS: list[tuple[re.Pattern[str], str]] = [
         (r"\b(best endeavours|poor workmanship|negligen\w*|careless\w*|incompetent\w*)\b",
          "care and skill"),
         (r"\b(third part(y|ies)|beneficiar\w*)\b", "third party enforce term"),
+        # Employment
+        (r"\b(sacked|fired|let (me|him|her|them) go|lost (my|his|her|their) job)\b",
+         "dismissed dismissal employer"),
+        (r"\b(no (warning|hearing|meeting|investigation|appeal)|without (a )?(warning|hearing|meeting))\b",
+         "fair unfair reason dismissal reasonably sufficient"),
+        (r"\b(forced (me |him |her |them )?(out|to resign)|had no choice but to (resign|leave))\b",
+         "dismissed terminates contract entitled employer's conduct"),
     ]
 ]
 
@@ -153,8 +162,9 @@ def search_case(
     k: int = 6,
     expand: bool = True,
     retriever: BM25Retriever | None = None,
+    claim_type: ClaimType = "contract",
 ) -> list[Hit]:
-    retriever = retriever or default_retriever()
+    retriever = retriever or default_retriever(claim_type)
     ranked_lists = [(retriever.search(description, CANDIDATES, expand), 1.0)]
     docs = "\n".join(t for t in document_texts if t.strip())
     if docs:
@@ -190,16 +200,14 @@ def _section_vectors() -> tuple[list[str], np.ndarray]:
         return data["ids"].tolist(), data["vectors"]
 
 
-def search_meaning(text: str, k: int = 5) -> list[Hit]:
+def search_meaning(text: str, k: int = 5, claim_type: ClaimType = "contract") -> list[Hit]:
     """Sections closest in meaning to any one sentence, so a long account isn't blurred into one."""
     sentences = [s for s in re.split(r"(?<=[.?!])\s+", text) if len(s.split()) > 3] or [text]
     ids, vectors = _section_vectors()
     scores = (vectors @ embed(sentences[:MAX_SENTENCES]).T).max(axis=1)
-    by_id = {p.id: p for p in load_provisions()}
-    return [
-        Hit(by_id[ids[i]], round(float(scores[i]), 3), via="meaning")
-        for i in np.argsort(-scores, kind="stable")[:k]
-    ]
+    by_id = {p.id: p for p in provisions_for(claim_type)}
+    ranked = [i for i in np.argsort(-scores, kind="stable") if ids[i] in by_id]
+    return [Hit(by_id[ids[i]], round(float(scores[i]), 3), via="meaning") for i in ranked[:k]]
 
 
 def search_hybrid(
@@ -207,14 +215,15 @@ def search_hybrid(
     document_texts: list[str],
     k: int = PROVISIONS_PER_CASE,
     from_meaning: int = FROM_MEANING,
+    claim_type: ClaimType = "contract",
 ) -> list[Hit]:
     """The best keyword results, then the closest sections in meaning that aren't among them.
 
     Meaning also fills any slots left empty when few sections share a word with the case.
     """
-    hits = search_case(description, document_texts, k=k - from_meaning)
+    hits = search_case(description, document_texts, k=k - from_meaning, claim_type=claim_type)
     found = {h.provision.id for h in hits}
-    extra = [h for h in search_meaning(description, k) if h.provision.id not in found]
+    extra = [h for h in search_meaning(description, k, claim_type) if h.provision.id not in found]
     return hits + extra[: k - len(hits)]
 
 
@@ -224,9 +233,15 @@ def load_provisions(path: Path = CORPUS_PATH) -> tuple[Provision, ...]:
     return tuple(Provision(**{f: s[f] for f in Provision.__dataclass_fields__}) for s in data["sections"])
 
 
+def provisions_for(claim_type: ClaimType | None = None) -> list[Provision]:
+    """The statutes searched for a kind of claim, or every statute if none is given."""
+    acts = CLAIMS[claim_type].acts if claim_type else None
+    return [p for p in load_provisions() if acts is None or p.act in acts]
+
+
 @lru_cache
-def default_retriever() -> BM25Retriever:
-    return BM25Retriever(list(load_provisions()))
+def default_retriever(claim_type: ClaimType | None = None) -> BM25Retriever:
+    return BM25Retriever(provisions_for(claim_type))
 
 
 def get_provision(provision_id: str) -> Provision | None:

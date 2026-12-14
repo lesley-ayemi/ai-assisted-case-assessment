@@ -188,7 +188,7 @@ export default function LegislationPanel({ assessment }: { assessment: Assessmen
                 )}
               </div>
               {s.via === "rule" ? (
-                <span className="text-xs text-ink-soft">applied by the limitation check</span>
+                <span className="text-xs text-ink-soft">applied by the date rules</span>
               ) : s.via === "meaning" ? (
                 <span className="text-xs text-ink-soft">added for its similar meaning</span>
               ) : (

@@ -68,7 +68,7 @@ export const TRIAGE_BAND: Record<TriageBand, { label: string; tone: Tone; meanin
   promising: {
     label: "Promising",
     tone: "ok",
-    meaning: "Most of the claim is documented, including the contract and the breach.",
+    meaning: "Most of the claim is documented, including its essential parts.",
   },
   unclear: {
     label: "Unclear",

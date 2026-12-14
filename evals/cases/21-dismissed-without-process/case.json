@@ -1,0 +1,42 @@
+{
+  "title": "Warehouse supervisor dismissed by text",
+  "client_name": "Maya Trent",
+  "counterparty": "Harrow Lane Logistics Ltd",
+  "claim_type": "unfair_dismissal",
+  "breach_date": "2026-09-18",
+  "employment_started": "2021-03-01",
+  "acas_from": "2026-10-20",
+  "acas_to": "2026-11-17",
+  "description": "I was a warehouse supervisor at Harrow Lane Logistics for five and a half years. On 18 September 2026 my manager sent me a text saying I was dismissed for taking stock home. I never took anything. There was no meeting and nobody asked me what happened. I appealed and they ignored it. I have been out of work since and have lost about £2,350 a month.",
+  "documents": [
+    "contract-of-employment.txt",
+    "text-message.txt",
+    "appeal-email.txt",
+    "final-payslip.txt"
+  ],
+  "as_of": "2026-12-14",
+  "expected": {
+    "elements_supported": [
+      "employment",
+      "service",
+      "dismissal",
+      "unfairness",
+      "loss",
+      "pre_action"
+    ],
+    "must_mention": [
+      "2,350"
+    ],
+    "flags_should_include": [
+      "14 January 2027"
+    ],
+    "provisions": [
+      "ukpga/1996/18/section/98"
+    ],
+    "score_range": [
+      70,
+      100
+    ]
+  },
+  "notes": "Strong paper trail, no process at all. The three-month limit applies because employment ended before 1 October 2026, and Acas conciliation extends it by 28 days."
+}

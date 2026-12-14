@@ -1,0 +1,36 @@
+{
+  "title": "Kitchen porter let go after safety complaint",
+  "client_name": "Owen Pryce",
+  "counterparty": "Saltmarsh Dining Ltd",
+  "claim_type": "unfair_dismissal",
+  "breach_date": "2026-10-30",
+  "employment_started": "2025-05-12",
+  "description": "I worked in the kitchen at Saltmarsh Dining for about a year and a half. In October I told the head chef in writing that the gas fryer was dangerous and someone would get hurt. Two weeks later they said I was not a good fit and let me go. Nobody had ever complained about my work.",
+  "documents": [
+    "offer-letter.txt",
+    "safety-email.txt",
+    "dismissal-letter.txt"
+  ],
+  "as_of": "2026-12-14",
+  "expected": {
+    "elements_supported": [
+      "employment",
+      "dismissal",
+      "unfairness"
+    ],
+    "must_mention": [
+      "fryer"
+    ],
+    "flags_should_include": [
+      "two years'"
+    ],
+    "provisions": [
+      "ukpga/1996/18/section/100"
+    ],
+    "score_range": [
+      40,
+      90
+    ]
+  },
+  "notes": "Under two years' service, so an ordinary claim fails, but the safety complaint may make it automatically unfair (s.100), which needs no minimum service."
+}

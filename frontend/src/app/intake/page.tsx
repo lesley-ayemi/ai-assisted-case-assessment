@@ -5,7 +5,7 @@ import IntakeForm from "./IntakeForm";
 
 export const metadata = {
   title: `Tell us about your dispute | ${PRODUCT_NAME}`,
-  description: "Answer a few questions and send your documents so a solicitor can look at your contract dispute.",
+  description: "Answer a few questions and send your documents so a solicitor can look at your contract dispute or dismissal.",
 };
 
 /** The public client form. Outside the (app) group, so it never shows the firm's case list. */

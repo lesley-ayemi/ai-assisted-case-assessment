@@ -17,11 +17,12 @@ def _session():
 def test_seed_adds_demo_cases_once(monkeypatch):
     monkeypatch.setattr(settings, "llm_provider", "stub")
     db = _session()
-    assert seed_demo(db) == 3
+    assert seed_demo(db) == 4
     statuses = {c.title: c.status for c in db.query(Case)}
     assert statuses == {
         "Unpaid catering for product launch": "intake",
         "Unpaid scaffolding hire": "reviewed",
+        "Resigned after pay cut": "awaiting_review",
         "Cracked quartz worktops": "awaiting_review",
     }
     worktops = db.query(Case).filter_by(title="Cracked quartz worktops").one()
@@ -32,7 +33,7 @@ def test_seed_adds_demo_cases_once(monkeypatch):
 def test_seed_never_calls_the_model(monkeypatch):
     monkeypatch.setattr(settings, "llm_provider", "anthropic")
     db = _session()
-    assert seed_demo(db) == 3
+    assert seed_demo(db) == 4
     assert all(not c.assessments and c.status == "intake" for c in db.query(Case))
 
 

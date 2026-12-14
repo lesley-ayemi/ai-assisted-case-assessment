@@ -1,0 +1,33 @@
+{
+  "title": "Receptionist dismissed after nine months",
+  "client_name": "Ruth Calloway",
+  "counterparty": "Millbrook Dental Ltd",
+  "claim_type": "unfair_dismissal",
+  "breach_date": "2027-01-22",
+  "employment_started": "2026-04-13",
+  "description": "I was a receptionist at Millbrook Dental for nine months. On 22 January 2027 they dismissed me for being late twice, when my train was cancelled. Another receptionist is late most weeks and nothing happens to her. I had no warning and no meeting.",
+  "documents": [
+    "offer-letter.txt",
+    "dismissal-letter.txt"
+  ],
+  "as_of": "2027-02-10",
+  "expected": {
+    "elements_supported": [
+      "employment",
+      "service",
+      "dismissal",
+      "unfairness"
+    ],
+    "must_mention": [
+      "late"
+    ],
+    "provisions": [
+      "ukpga/1996/18/section/98"
+    ],
+    "score_range": [
+      45,
+      95
+    ]
+  },
+  "notes": "Set in 2027 to test the new rule: from 1 January 2027 six months' service is enough, so nine months should raise no flag."
+}

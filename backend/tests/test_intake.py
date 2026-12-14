@@ -126,3 +126,27 @@ def test_public_demo_never_keeps_contact_details(client, monkeypatch):
     assert send(client, contact_phone="07700 900000").status_code == 201
     case = client.get("/cases").json()[0]
     assert "patel" not in json.dumps(case).lower() and "900000" not in json.dumps(case)
+
+
+DISMISSED = {
+    "matter": "dismissed", "counterparty": "Harrow Lane Logistics Ltd", "agreed": "I was a supervisor.",
+    "went_wrong": "They dismissed me by text.", "breach_date": "2026-09-18", "employment_started": "2021-03-01",
+}
+
+
+def test_dismissal_opens_an_unfair_dismissal_case(client):
+    assert send(client, **DISMISSED, acas_from="2026-10-20", acas_to="2026-11-17").status_code == 201
+    case = client.get("/cases").json()[0]
+    assert case["title"] == "Dismissal: Harrow Lane Logistics Ltd"
+    assert case["claim_type"] == "unfair_dismissal" and case["employment_started"] == "2021-03-01"
+    assert case["time_limit"]["last_day"] == "2027-01-14"
+
+
+def test_dismissal_dates(client):
+    soon = (date.today() + timedelta(days=20)).isoformat()
+    assert send(client, **{**DISMISSED, "breach_date": soon}).status_code == 201  # working their notice
+    r = send(client, **{**DISMISSED, "employment_started": "2026-09-19"})
+    assert (r.status_code, r.json()["detail"]) == (422, "Employment can't end before it started.")
+    assert send(client, acas_from="2025-10-20").status_code == 422  # not a dismissal
+    r = send(client, **DISMISSED, acas_from=soon)
+    assert (r.status_code, r.json()["detail"]) == (422, "Please check: acas from.")

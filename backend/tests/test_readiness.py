@@ -1,6 +1,7 @@
 from datetime import date
 
 from app.schemas import Element, ExtractedFact, ExtractedFacts, SourceRef
+from app.services.claims import CLAIMS
 from app.services.readiness import limitation_flags, score_readiness
 
 
@@ -13,7 +14,7 @@ def fact(element: Element) -> ExtractedFact:
 def test_empty_facts_score_zero():
     report = score_readiness(ExtractedFacts(parties=[], facts=[], legal_issues=[], open_questions=[]), None)
     assert report.score == 0
-    assert set(report.missing) == set(Element)
+    assert set(report.missing) == set(CLAIMS["contract"].weights)
 
 
 def test_fully_supported_scores_100():

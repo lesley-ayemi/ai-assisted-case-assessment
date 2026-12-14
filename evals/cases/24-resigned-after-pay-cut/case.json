@@ -1,0 +1,38 @@
+{
+  "title": "Resigned after pay cut",
+  "client_name": "Tomasz Lind",
+  "counterparty": "Ferncliffe Interiors Ltd",
+  "claim_type": "unfair_dismissal",
+  "breach_date": "2026-11-06",
+  "employment_started": "2018-02-05",
+  "description": "I was a fitter at Ferncliffe Interiors for more than eight years. In October they cut my pay by a quarter without asking me. I complained and they told me to take it or leave it. I had no choice but to resign on 6 November 2026. They say I simply quit.",
+  "documents": [
+    "employment-contract.txt",
+    "pay-email.txt",
+    "grievance-and-reply.txt",
+    "resignation-and-reply.txt"
+  ],
+  "as_of": "2026-12-14",
+  "expected": {
+    "elements_supported": [
+      "employment",
+      "service",
+      "dismissal",
+      "loss"
+    ],
+    "elements_disputed": [
+      "dismissal"
+    ],
+    "must_mention": [
+      "25%"
+    ],
+    "provisions": [
+      "ukpga/1996/18/section/95"
+    ],
+    "score_range": [
+      55,
+      100
+    ]
+  },
+  "notes": "Constructive dismissal: whether there was a dismissal at all is disputed. Employment ended after 1 October 2026, so the six-month limit applies and no date flag should fire."
+}

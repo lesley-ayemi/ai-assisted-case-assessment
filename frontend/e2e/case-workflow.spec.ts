@@ -97,7 +97,7 @@ test("solicitor takes a case from intake to approved PDF report", async ({ page 
 
   // Limitation Act s.5 is applied by rule, not retrieved
   await page.getByText(/Provisions considered/).click();
-  await expect(page.getByText("applied by the limitation check")).toBeVisible();
+  await expect(page.getByText("applied by the date rules")).toBeVisible();
 
   // PDF report downloads with a descriptive filename
   const [download] = await Promise.all([
@@ -371,4 +371,64 @@ test("a solicitor adds a judgment, and only an exact quote is accepted", async (
   await expect(added).toContainText("found word for word");
   await panel.getByRole("button", { name: /^Remove / }).click();
   await expect(added).toHaveCount(0);
+});
+
+// Eval case 21: dismissed by text. Dates are before 1 October 2026, and Acas adds 28 days.
+const DISMISSAL_DIR = path.resolve(__dirname, "../../evals/cases/21-dismissed-without-process");
+const dismissal = JSON.parse(readFileSync(path.join(DISMISSAL_DIR, "case.json"), "utf8"));
+
+test("an unfair dismissal claim gets its own dates, elements and statutes", async ({ page }) => {
+  await page.goto("/cases/new");
+  await page.getByRole("radio", { name: /Unfair dismissal/ }).check();
+  await expect(page.getByLabel("Date of alleged breach")).toHaveCount(0);
+  await page.getByRole("button", { name: "Use sample case" }).click();
+  await expect(page.getByLabel("Employer")).toHaveValue(dismissal.counterparty);
+  await expect(page.getByLabel("Employment started")).toHaveValue("01/03/2021");
+
+  // Dates that can't be right are explained in plain words
+  await page.getByLabel("Acas certificate received").fill("01/10/2026");
+  await page.getByRole("button", { name: "Create case" }).click();
+  await expect(page.getByText("The Acas certificate can't be earlier than the date Acas was contacted")).toBeVisible();
+  await page.getByLabel("Acas certificate received").fill("17/11/2026");
+  await page.getByRole("button", { name: "Create case" }).click();
+
+  await expect(page).toHaveURL(/\/cases\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Tribunal time limit" })).toBeVisible();
+  await expect(page.getByText("14 January 2027, with time added by Acas early conciliation")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Limitation period" })).toHaveCount(0);
+
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles((dismissal.documents as string[]).map((name) => path.join(DISMISSAL_DIR, name)));
+  await expect(page.getByRole("list", { name: "Documents" }).getByRole("listitem")).toHaveCount(4);
+  await page.getByRole("button", { name: "Run assessment" }).click();
+  const triage = page.locator("section", { has: page.getByRole("heading", { name: "Merit triage" }) }).last();
+  await expect(triage).toContainText("of 5 claim elements");
+  await expect(triage).toContainText("Unfairness:");
+  await expect(triage).not.toContainText("Causation");
+  await expect(page.getByText("Employment Rights Act 1996, s.111").first()).toBeVisible();
+});
+
+test("a client can report a dismissal on the public form", async ({ page }) => {
+  await page.goto("/intake");
+  await page.getByRole("radio", { name: "I lost my job or was forced to resign" }).check();
+  await page.getByLabel("Who did you work for?").fill("Harrow Lane Logistics Ltd");
+  await page.getByLabel("What was your job?").fill("I was a warehouse supervisor, an employee.");
+  await page.getByLabel("How did it end?").fill("My manager dismissed me by text with no meeting.");
+  await page.getByLabel("When did you start?").fill("01/03/2021");
+  await page.getByLabel("When was your last day?").fill("18/09/2026");
+  await page.getByRole("button", { name: /Next|Continue/ }).click();
+  await expect(page.getByText("the dismissal letter, and any warnings or texts, including ones")).toBeVisible();
+  await page.getByRole("button", { name: /Next|Continue/ }).click();
+  await page.getByLabel("Who has the claim?").fill("Maya Trent");
+  await page.getByLabel("Your name").fill("Maya Trent");
+  await page.getByLabel("Email").fill("maya@example.com");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("heading", { name: "We have your details" })).toBeVisible();
+  await expect(page.getByText(/you have to contact Acas before you can claim/)).toBeVisible();
+
+  await page.goto("/cases");
+  await page.getByRole("link", { name: "Dismissal: Harrow Lane Logistics Ltd" }).first().click();
+  await expect(page.getByRole("heading", { name: "Tribunal time limit" })).toBeVisible();
 });

@@ -41,10 +41,13 @@ export default function DateField({
   id,
   "aria-describedby": describedBy,
   defaultValue,
-  forClient = false,
+  plain = false,
+  allowFuture = false,
 }: {
-  /** On the public form: plain wording, and no limitation date (that's for a solicitor to give). */
-  forClient?: boolean;
+  /** For a last day of work while notice is still running. */
+  allowFuture?: boolean;
+  /** Plain wording and no limitation date: for the public form, and for dates other than a breach. */
+  plain?: boolean;
   /** Initial value as an ISO date (YYYY-MM-DD). */
   defaultValue?: string;
   name: string;
@@ -66,8 +69,8 @@ export default function DateField({
     ? null
     : !date
       ? "Enter a date like 12/09/2025"
-      : date > today
-        ? forClient
+      : date > today && !allowFuture
+        ? plain
           ? "This date can't be in the future"
           : "The breach date can't be in the future"
         : null;
@@ -100,11 +103,11 @@ export default function DateField({
     input.current?.focus();
   }
 
-  const note = valid && !forClient ? limitationNote(valid) : null;
+  const note = valid && !plain ? limitationNote(valid) : null;
   const errorId = id ? `${id}-error` : undefined;
 
   return (
-    <div ref={wrapper} className="relative sm:w-64">
+    <div ref={wrapper} className="relative w-full sm:max-w-64">
       <input type="hidden" name={name} value={valid ? toISO(valid) : ""} />
       <div className="relative">
         <input
@@ -144,7 +147,7 @@ export default function DateField({
       {open && (
         <div
           role="dialog"
-          aria-label={forClient ? "Choose a date" : "Choose the date of the alleged breach"}
+          aria-label={plain ? "Choose a date" : "Choose the date of the alleged breach"}
           className="absolute top-full left-0 z-20 mt-2 rounded-lg border bg-white p-3 shadow-lg shadow-ink/10"
         >
           <DayPicker
@@ -152,13 +155,13 @@ export default function DateField({
             locale={enGB}
             weekStartsOn={1}
             captionLayout="dropdown"
-            startMonth={new Date(today.getFullYear() - 15, 0)}
-            endMonth={today}
+            startMonth={new Date(today.getFullYear() - (plain ? 50 : 15), 0)}
+            endMonth={allowFuture ? new Date(today.getFullYear() + 1, 11) : today}
             month={month}
             onMonthChange={setMonth}
             selected={valid ?? undefined}
             onSelect={choose}
-            disabled={{ after: today }}
+            disabled={allowFuture ? undefined : { after: today }}
             autoFocus
           />
           <div className="mt-2 flex justify-between border-t border-line-soft pt-2 text-sm">

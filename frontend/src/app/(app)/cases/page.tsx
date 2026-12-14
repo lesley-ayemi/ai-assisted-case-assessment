@@ -1,7 +1,7 @@
 import { ChevronRight, ExternalLink, Plus } from "lucide-react";
 import Link from "next/link";
 import { btn, caseStatus, Pill, TRIAGE_BAND } from "@/components/ui";
-import { api, type Case } from "@/lib/api";
+import { api, CLAIM_LABELS, type Case } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +71,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Cases</h1>
-          <p className="mt-1 text-sm text-ink-soft">Contract disputes being assessed for evidence readiness.</p>
+          <p className="mt-1 text-sm text-ink-soft">Contract disputes and unfair dismissal claims being assessed for evidence readiness.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <a href="/intake" target="_blank" rel="noopener" className={btn.secondary}>
@@ -141,7 +141,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
               <thead className="bg-canvas text-left text-xs text-ink-soft">
                 <tr>
                   <th className="px-5 py-2.5 font-medium">Case</th>
-                  <th className="px-5 py-2.5 font-medium">Breach date</th>
+                  <th className="px-5 py-2.5 font-medium">Key date</th>
                   <th className="px-5 py-2.5 font-medium">Documents</th>
                   <th className="px-5 py-2.5 font-medium">Opened</th>
                   <th className="px-5 py-2.5 font-medium">Triage</th>
@@ -161,6 +161,9 @@ export default async function CasesPage({ searchParams }: { searchParams: Promis
                         <p className="text-ink-soft">
                           {c.client_name} v {c.counterparty}
                         </p>
+                        {c.claim_type !== "contract" && (
+                          <p className="mt-0.5 text-xs text-ink-soft">{CLAIM_LABELS[c.claim_type]}</p>
+                        )}
                         {c.intake && <p className="mt-0.5 text-xs text-brand">Sent by the client</p>}
                       </td>
                       <td className="px-5 py-3 whitespace-nowrap tabular-nums">{c.breach_date ? date(c.breach_date) : "Unknown"}</td>

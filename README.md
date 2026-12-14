@@ -4,7 +4,7 @@
 
 > Working name. Product naming is set in `backend/app/config.py` and `NEXT_PUBLIC_PRODUCT_NAME`.
 
-A portfolio demo of an AI workflow for **solicitors in England and Wales** handling **contract disputes**. A solicitor creates a case and uploads documents. The system extracts facts with verbatim source quotes, retrieves relevant statutory provisions from legislation.gov.uk, scores how completely the evidence covers each element of the claim, flags limitation risk, and queues the result for human review.
+A portfolio demo of an AI workflow for **solicitors in England and Wales** handling **contract disputes** and **unfair dismissal** claims. A solicitor creates a case and uploads documents. The system extracts facts with verbatim source quotes, retrieves relevant statutory provisions from legislation.gov.uk, scores how completely the evidence covers each element of the claim, flags time limits, and queues the result for human review.
 
 **It does not predict outcomes and does not give legal advice.** All data is fictional.
 
@@ -27,13 +27,14 @@ Screenshots were captured in stub mode (no API key), so the facts are whole line
 |---|---|
 | Structured LLM output with Pydantic validation | `backend/app/services/extraction.py` |
 | Hallucination check: every quote must appear verbatim in its cited document, and facts that fail don't count toward the score | `unverified_quotes()` |
-| Legal RAG: hybrid retrieval over 57 statutory provisions: BM25 with lay-to-legal query expansion, plus embeddings from a small model that runs on the server | `backend/app/services/legal_search.py`, `embeddings.py` |
+| Legal RAG: hybrid retrieval over 76 statutory provisions: BM25 with lay-to-legal query expansion, plus embeddings from a small model that runs on the server | `backend/app/services/legal_search.py`, `embeddings.py` |
 | Citation check: every statutory citation must be a retrieved provision and quote it verbatim | `unverified_citations()` |
 | Solicitor-led case law: a judgment is added only if the quote appears in it word for word on [Find Case Law](https://caselaw.nationalarchives.gov.uk) | `backend/app/services/caselaw.py` |
 | Public client intake form (`/intake`): questions and documents in, a reference number out, with size, file and hourly limits | `backend/app/routers/intake.py`, `frontend/src/app/intake/` |
 | Merit triage band (weak / unclear / promising) with reasons, set by a fixed rule and never shown as a percentage. Facts that help the other side are listed against it and never raise it | `backend/app/services/triage.py` |
 | Explainable, deterministic evidence-readiness score (not a win probability) | `backend/app/services/readiness.py` |
-| Limitation Act 1980 s.5 check (six years for simple contracts) | `limitation_flags()` |
+| Two claim types, each with its own elements, weights, statutes and prompt wording: breach of contract and unfair dismissal | `backend/app/services/claims.py` |
+| Date rules in code: six years for contract; for dismissal, the 2026 and 2027 changes to the time limit and qualifying service, and time added by Acas conciliation | `backend/app/services/deadlines.py` |
 | Human-in-the-loop review with audit trail | `POST /cases/{id}/assessments/{id}/review` |
 | PDF assessment report: review status, verification marks, sources and attribution | `backend/app/services/report.py` |
 | Evaluation suite: offline retrieval metrics plus full-pipeline checks | `evals/` |
@@ -52,14 +53,31 @@ Next.js (TypeScript, Tailwind)  ──►  FastAPI  ──►  PostgreSQL (SQLit
 
 ### How legal retrieval works
 
-1. `scripts/ingest_legislation.py` fetches 57 sections from seven Acts (Limitation Act 1980, Sale of Goods Act 1979, Supply of Goods and Services Act 1982, Late Payment of Commercial Debts (Interest) Act 1998, Unfair Contract Terms Act 1977, Misrepresentation Act 1967, Contracts (Rights of Third Parties) Act 1999) through the legislation.gov.uk XML API, and saves the parsed text to `backend/data/legislation/sections.json`.
-2. For each case, eight provisions are retrieved. The first six come from BM25. The client's description leads the search, and the uploaded documents are a secondary signal (weighted rank fusion), because document boilerplate drowns out the signal when everything goes into one query.
+1. `scripts/ingest_legislation.py` fetches 76 sections from eight Acts (Limitation Act 1980, Sale of Goods Act 1979, Supply of Goods and Services Act 1982, Late Payment of Commercial Debts (Interest) Act 1998, Unfair Contract Terms Act 1977, Misrepresentation Act 1967, Contracts (Rights of Third Parties) Act 1999, Employment Rights Act 1996) through the legislation.gov.uk XML API, and saves the parsed text to `backend/data/legislation/sections.json`.
+2. For each case, eight provisions are retrieved, from the statutes for that kind of claim only. The first six come from BM25. The client's description leads the search, and the uploaded documents are a secondary signal (weighted rank fusion), because document boilerplate drowns out the signal when everything goes into one query.
 3. Clients describe problems in everyday words ("cracked", "unpaid invoice") while statutes use legal terms ("satisfactory quality", "qualifying debt"). A small, readable expansion table bridges the gap.
 4. Embeddings fill the other two places (and any BM25 leaves empty) with the sections closest in meaning that aren't already there. Each sentence of the description is compared separately, so one telling sentence isn't lost in a long account. The model is an 8-bit all-MiniLM-L6-v2 kept in `backend/data/embeddings/`, so no text leaves the server. After changing the corpus, run `scripts/embed_legislation.py`.
 5. The model receives the provisions and may cite only those, by ID, with a verbatim quote. Every citation is checked against the statute text, and the UI marks each one verified or not.
-6. Limitation Act 1980 s.5 isn't retrieved: the rule-based limitation check applies it to every case and cites it.
+6. Provisions behind the date rules are always listed, whatever the search finds: Limitation Act 1980 s.5 for contract, and Employment Rights Act 1996 ss.108 and 111 for dismissal.
 
-The app labels each provision with how it was found: by keywords, by meaning, or by the limitation rule. The Legislation search page uses keywords only, because it shows which words matched.
+The app labels each provision with how it was found: by keywords, by meaning, or by the date rules. The Legislation search page uses keywords only, because it shows which words matched.
+
+### Unfair dismissal rules
+
+Everything depends on the date employment ended. The rules below come from the Employment Rights Act 1996 as amended by the Employment Rights Act 2025, and were checked against legislation.gov.uk and Acas in December 2026.
+
+| Employment ended | Time limit (s.111) | Service usually needed (s.108) |
+|---|---|---|
+| Before 1 October 2026 | three months less a day | two years |
+| 1 October to 31 December 2026 | six months less a day | two years |
+| From 1 January 2027 | six months less a day | six months |
+
+- Acas early conciliation pauses the time limit (s.207B). If no certificate date is known, the app says the limit is paused rather than guessing a date.
+- Too little service holds the triage band at "unclear" and doesn't reject the case, because automatically unfair reasons such as whistleblowing need no minimum.
+- The date is a prompt for a solicitor to check. The app doesn't work out notice that should have been given (s.97), or decide whether a late claim could be allowed.
+- Only ordinary unfair dismissal has its own elements. Discrimination, unpaid wages and redundancy pay aren't covered.
+
+**Not validated against real outcomes.** The plan was to compare the triage band with [CLC-UKET](https://arxiv.org/abs/2409.08098), a dataset of employment tribunal decisions. Access is limited to university researchers with ethical approval, so that hasn't been done. The band reports how much of a claim is documented, and nothing here shows that it tracks who wins.
 
 ### PDF report
 
@@ -108,7 +126,7 @@ Open http://localhost:3000 for the landing page, and click **Open the demo** for
 
 ### 3. Try it
 
-The 20 fictional cases in `evals/cases/` make ready-made test data: each folder has a `case.json` (title, parties, breach date, description) and the documents to upload.
+The 25 fictional cases in `evals/cases/` make ready-made test data: each folder has a `case.json` (title, parties, breach date, description) and the documents to upload.
 
 1. **Create a case:** click **New case**, then **Use sample case** to fill in the details from `evals/cases/04-defective-worktops/case.json` (or type them yourself).
 2. **Upload documents:** upload the three `.txt` files from that folder, one at a time.
@@ -117,7 +135,7 @@ The 20 fictional cases in `evals/cases/` make ready-made test data: each folder 
    - the readiness score and the six claim elements
    - the extracted facts, each with its source quote
    - **Relevant legislation**, with each citation marked verified or not
-   - **Provisions considered**, where Limitation Act s.5 should say "applied by the limitation check"
+   - **Provisions considered**, where Limitation Act s.5 should say "applied by the date rules"
 4. **Download PDF report:** it should show a "DRAFT: NOT YET REVIEWED" banner.
 5. **Review it:** add a note and click **Approve with amendments**. Download the PDF again and the banner should have changed.
 6. **Back on Cases:** the case should show as "reviewed".
@@ -126,6 +144,7 @@ The 20 fictional cases in `evals/cases/` make ready-made test data: each folder 
 Other cases worth trying:
 
 - `07-near-limitation` (breach 2021-02-10): a warning that the limitation period expires on 2027-02-10.
+- `21-dismissed-without-process` to `25-nine-months-service-2027`: unfair dismissal, covering the date rules above. Choose **Unfair dismissal** as the type of claim.
 - `11-description-only`: no documents, so most elements come out missing.
 
 **Troubleshooting**
@@ -137,7 +156,7 @@ Other cases worth trying:
 
 The live demo runs on Render's free plan as two web services, described in [`render.yaml`](render.yaml):
 
-- **caseiq-api** (FastAPI): SQLite on the service's own disk, `LLM_PROVIDER=stub` and `DEMO_SEED=true`. The disk is wiped on every restart, so on startup the backend loads three fictional eval cases (one at intake, one awaiting review, one reviewed) and the demo always has something to show. Seeded cases are assessed only in stub mode, so a restart never spends API credit.
+- **caseiq-api** (FastAPI): SQLite on the service's own disk, `LLM_PROVIDER=stub` and `DEMO_SEED=true`. The disk is wiped on every restart, so on startup the backend loads four fictional eval cases (one at intake, two awaiting review, one reviewed; one of them is a dismissal) and the demo always has something to show. Seeded cases are assessed only in stub mode, so a restart never spends API credit.
 - **caseiq** (Next.js): `NEXT_PUBLIC_API_URL` points at the API, and the API's `CORS_ORIGINS` allows this frontend's address.
 
 The client form at `/intake` is public. `DEMO_SEED=true` also stops it saving contact details, because the demo's case list is open to anyone. Set `CLIENT_IP_HEADER=cf-connecting-ip` on Render so its hourly limit counts visitors rather than the proxy; only name a header your host overwrites, or visitors could fake it.
@@ -165,26 +184,28 @@ The full eval checks, per case: every quote is traceable to its source, every st
 
 ### Retrieval results
 
-Retrieval doesn't use the LLM, so this runs offline. There are three labelled sets:
+Retrieval doesn't use the LLM, so this runs offline. There are four labelled sets:
 
 - **Cases:** 9 full cases, 13 labels. The expansion table was developed on these.
 - **Choose:** 24 one-line questions in a client's words, 25 labels. Used to pick the embedding model and how to combine it.
 - **Test:** 24 more, 25 labels. Kept back until the method was chosen.
+- **Dismissal:** 5 full cases and 10 one-line questions about losing a job, 16 labels, searched in the Employment Rights Act only.
 
 Expected provisions found in the top 8 (every retriever gets the same number of places):
 
-| Retriever | Cases | Choose | Test |
-|---|---|---|---|
-| **Hybrid (current)** | **11/13** | **14/25** | **10/25** |
-| BM25 + expansion | 11/13 | 10/25 | 4/25 |
-| BM25 only | 2/13 | 9/25 | 4/25 |
-| Embeddings only | 1/13 | 11/25 | 14/25 |
+| Retriever | Cases | Choose | Test | Dismissal |
+|---|---|---|---|---|
+| **Hybrid (current)** | **11/13** | **14/25** | **10/25** | **14/16** |
+| BM25 + expansion | 11/13 | 10/25 | 4/25 | 11/16 |
+| BM25 only | 2/13 | 9/25 | 4/25 | 7/16 |
+| Embeddings only | 1/13 | 11/25 | 14/25 | 12/16 |
 
 What this shows:
 
 - **The earlier 77% was flattering.** It came from the cases the expansion table was written for. On new wording, keywords with expansion find 4 of 25.
 - **Merging the two rankings made the full cases worse.** With reciprocal rank fusion, the cases fell from 10 of 13 in the top 6 to between 1 and 8, depending on the model and weighting. Giving embeddings their own two places kept every case result and still helped on new wording.
 - **Embeddings alone do best on the short test questions but worst on full cases,** which is what the app searches with, so keywords still lead.
+- **The dismissal figure is easier to get.** Eight places cover nearly half of the 19 employment sections, and the expansion table was written alongside the questions.
 
 Caveats: the samples are small, the labels and questions were written by the same author as the search, and 10 of 25 leaves plenty of room for improvement. Six models were compared on the choose set, and the three small enough for a 512 MB server on the cases too.
 
@@ -192,7 +213,7 @@ Caveats: the samples are small, the labels and questions were written by the sam
 
 ### The eval set
 
-20 fictional England and Wales commercial contract disputes in `evals/cases/`, each with a `notes` field saying what it tests. Each case has a fixed `as_of` date so the limitation checks don't change from one run to the next.
+25 fictional England and Wales cases in `evals/cases/` (20 commercial contract disputes and 5 dismissals), each with a `notes` field saying what it tests. Each case has a fixed `as_of` date so the limitation checks don't change from one run to the next.
 
 | Scenario | Cases |
 |---|---|
@@ -204,6 +225,9 @@ Caveats: the samples are small, the labels and questions were written by the sam
 | Terms that cut against the client: liability cap, contradicting contract | 10, 20 |
 | Claimant is the supplier or licensor | 01, 07, 12, 17, 19 |
 | Counterparty solvency risk | 18 |
+| Dismissal: no process, with time added by Acas | 21 |
+| Dismissal: short service but a safety complaint; out of time | 22 · 23 |
+| Dismissal: resigned after a pay cut; six months' service under the 2027 rule | 24 · 25 |
 
 `pytest` validates every fixture (documents exist, labels are valid, key phrases appear in the source, provision labels exist in the corpus, and limitation labels match the rules) without calling the model.
 
@@ -215,9 +239,11 @@ Caveats: the samples are small, the labels and questions were written by the sam
 - [x] Merit triage band with reasons
 - [x] Public client intake form
 - [x] Solicitor-led case law with word-for-word quote checks
+- [x] Second claim type: unfair dismissal
+- [ ] Compare the triage band with real outcomes (CLC-UKET is open to university researchers only)
 - [ ] Automatic case law search (needs a computational analysis licence from The National Archives)
 - [x] Solicitor review with audit trail
-- [x] Eval harness with 20 fictional cases
+- [x] Eval harness with 25 fictional cases
 - [x] Legal RAG over legislation.gov.uk with citation checking and an offline retrieval eval
 - [ ] Run the full evals and publish results in this README
 - [x] Hybrid retrieval (BM25 + embeddings) compared on the retrieval eval, with 48 more labelled questions

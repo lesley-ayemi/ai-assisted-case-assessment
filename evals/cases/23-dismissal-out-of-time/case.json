@@ -1,0 +1,36 @@
+{
+  "title": "Claims handler dismissed, time limit passed",
+  "client_name": "Grace Oyelaran",
+  "counterparty": "Northgate Claims Services Ltd",
+  "claim_type": "unfair_dismissal",
+  "breach_date": "2026-07-31",
+  "employment_started": "2015-09-07",
+  "description": "I was a claims handler for almost eleven years. They made me redundant on 31 July 2026 but advertised my job the following week. I was unwell over the summer and did not look into making a claim until now. I have not contacted Acas.",
+  "documents": [
+    "redundancy-letter.txt",
+    "job-advert.txt"
+  ],
+  "as_of": "2026-12-14",
+  "expected": {
+    "elements_supported": [
+      "employment",
+      "service",
+      "dismissal",
+      "unfairness"
+    ],
+    "must_mention": [
+      "redundan"
+    ],
+    "flags_should_include": [
+      "30 October 2026"
+    ],
+    "provisions": [
+      "ukpga/1996/18/section/98"
+    ],
+    "score_range": [
+      40,
+      95
+    ]
+  },
+  "notes": "Good evidence but out of time: three months from 31 July 2026 ended on 30 October 2026. Illness may be relevant to whether claiming in time was reasonably practicable."
+}

@@ -7,6 +7,7 @@ version on the day of fetching; it may not reflect amendments not yet incorporat
 """
 
 import json
+import sys
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -17,7 +18,7 @@ BASE = "https://www.legislation.gov.uk"
 NS = "{http://www.legislation.gov.uk/namespaces/legislation}"
 OUT = Path(__file__).resolve().parents[1] / "data" / "legislation" / "sections.json"
 
-# Provisions most often relevant to commercial contract disputes in England and Wales.
+# Provisions most often relevant to contract disputes and unfair dismissal in England and Wales.
 ACTS: dict[str, tuple[str, list[str]]] = {
     "ukpga/1980/58": ("Limitation Act 1980", ["5", "8", "28", "29", "30", "32"]),
     "ukpga/1979/54": (
@@ -35,9 +36,16 @@ ACTS: dict[str, tuple[str, list[str]]] = {
     ),
     "ukpga/1977/50": ("Unfair Contract Terms Act 1977", ["1", "2", "3", "6", "7", "11", "13"]),
     "ukpga/1967/7": ("Misrepresentation Act 1967", ["1", "2", "3"]),
+    # Unfair dismissal. Sections 108 and 124 change on 1 January 2027: run this again after that.
+    "ukpga/1996/18": (
+        "Employment Rights Act 1996",
+        ["86", "94", "95", "97", "98", "99", "100", "103A", "104", "108", "111", "112", "119",
+         "122", "123", "124", "124A", "207B", "230"],
+    ),
     "ukpga/1999/31": ("Contracts (Rights of Third Parties) Act 1999", ["1", "2", "3"]),
 }
 
+ATTEMPTS = 3
 SKIP = {"Commentary", "Commentaries", "CommentaryRef", "Pnumber", "Title"}
 NUMBERED = {"P2", "P3", "P4", "P5"}
 
@@ -88,11 +96,16 @@ def main():
     for act_path, (act_name, nums) in ACTS.items():
         for num in nums:
             path = f"{act_path}/section/{num}"
-            try:
-                parsed = parse_section(fetch(path), act_path, num)
-            except (OSError, ET.ParseError, StopIteration) as e:  # network, bad XML, not found
-                print(f"FAILED {path}: {e}")
-                continue
+            parsed = None
+            for _ in range(ATTEMPTS):
+                try:
+                    parsed = parse_section(fetch(path), act_path, num)
+                    break
+                except (OSError, ET.ParseError, StopIteration) as e:  # network, bad XML, not found
+                    print(f"FAILED {path}: {e}")
+                    time.sleep(2)
+            if parsed is None:
+                sys.exit(f"Nothing saved: {path} could not be fetched, and the corpus must be complete.")
             sections.append(
                 {
                     "id": path,

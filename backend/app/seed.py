@@ -1,4 +1,4 @@
-"""Demo data for a hosted instance: three fictional eval cases, loaded into an empty database.
+"""Demo data for a hosted instance: four fictional eval cases, loaded into an empty database.
 
 Enabled with DEMO_SEED=true. On a host with a throwaway disk (such as a free web service using
 SQLite) the database starts empty after every restart, so the demo always has something to show.
@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Case, Document, Intake
+from app.models import Case, ClaimDetails, Document, Intake
 from app.routers.cases import review_assessment, run_assessment
 from app.schemas import ReviewDecision
 from app.services.documents import extract_text
@@ -26,6 +26,7 @@ EVAL_CASES = Path(__file__).resolve().parents[2] / "evals" / "cases"
 DEMO_CASES = [
     ("11-description-only", False, None),
     ("07-near-limitation", True, ("approved", "Checked against the hire agreement and final invoice.")),
+    ("24-resigned-after-pay-cut", True, None),
     ("04-defective-worktops", True, None),
 ]
 # Shown as sent in by the client. The contact is fictional.
@@ -51,6 +52,12 @@ def seed_demo(db: Session, cases_dir: Path = EVAL_CASES) -> int:
             description=spec["description"],
             breach_date=date.fromisoformat(spec["breach_date"]) if spec.get("breach_date") else None,
         )
+        if claim_type := spec.get("claim_type"):
+            dates = {
+                k: date.fromisoformat(spec[k])
+                for k in ("employment_started", "acas_from", "acas_to") if spec.get(k)
+            }
+            case.claim = ClaimDetails(claim_type=claim_type, **dates)
         if folder == FROM_CLIENT_FORM:
             case.intake = Intake(
                 reference="CQ-DEMX2345", contact_name="Sofia Marsh", contact_email="sofia@saffronandsage.example"

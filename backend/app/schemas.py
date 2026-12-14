@@ -2,11 +2,28 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 TriageBand = Literal["weak", "unclear", "promising"]
+ClaimType = Literal["contract", "unfair_dismissal"]
 
 # ---------- Case intake ----------
+
+
+def _check_employment_dates(body, is_dismissal: bool) -> None:
+    started, ended, acas_from, acas_to = (
+        body.employment_started, body.breach_date, body.acas_from, body.acas_to
+    )
+    if not is_dismissal:
+        if started or acas_from or acas_to:
+            raise ValueError("Employment dates are only for unfair dismissal claims")
+        return
+    if started and ended and started > ended:
+        raise ValueError("Employment can't end before it started")
+    if acas_to and not acas_from:
+        raise ValueError("Add the date Acas was contacted as well as the certificate date")
+    if acas_to and acas_to < acas_from:
+        raise ValueError("The Acas certificate can't be earlier than the date Acas was contacted")
 
 
 class CaseCreate(BaseModel):
@@ -14,7 +31,27 @@ class CaseCreate(BaseModel):
     client_name: str = Field(min_length=1, max_length=200)
     counterparty: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1)
+    claim_type: ClaimType = "contract"
+    # For unfair dismissal this is the date employment ended.
     breach_date: date | None = None
+    # Unfair dismissal only.
+    employment_started: date | None = None
+    acas_from: date | None = None
+    acas_to: date | None = None
+
+    @model_validator(mode="after")
+    def _dates_in_order(self):
+        _check_employment_dates(self, self.claim_type == "unfair_dismissal")
+        return self
+
+
+class TimeLimit(BaseModel):
+    """The last day to start a tribunal claim, worked out by rule."""
+
+    last_day: date
+    months: int
+    extended: bool  # by Acas early conciliation
+    paused_since: date | None  # conciliation has started and no certificate date is known
 
 
 # Kinds of dispute a client can choose, with the wording used in the case title.
@@ -23,6 +60,7 @@ INTAKE_MATTERS = {
     "goods": "Faulty or missing goods",
     "services": "Poor or unfinished work",
     "ended": "Contract ended early",
+    "dismissed": "Dismissal",
     "other": "Contract dispute",
 }
 
@@ -32,11 +70,15 @@ class IntakeAnswers(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    matter: Literal["unpaid", "goods", "services", "ended", "other"]
+    matter: Literal["unpaid", "goods", "services", "ended", "dismissed", "other"]
     counterparty: str = Field(min_length=1, max_length=150)
     agreed: str = Field(min_length=1, max_length=5000)
     went_wrong: str = Field(min_length=1, max_length=5000)
     breach_date: date | None = None
+    # Only when the matter is "dismissed"
+    employment_started: date | None = None
+    acas_from: date | None = None
+    acas_to: date | None = None
     cost: str = Field(default="", max_length=2000)
     contacted: str = Field(default="", max_length=2000)
     client_name: str = Field(min_length=1, max_length=200)
@@ -45,12 +87,19 @@ class IntakeAnswers(BaseModel):
     contact_phone: str = Field(default="", max_length=40)
     understood: Literal[True]  # not advice, and not yet a client of the firm
 
-    @field_validator("breach_date")
+    @field_validator("breach_date", "employment_started", "acas_from", "acas_to")
     @classmethod
-    def _not_in_future(cls, v: date | None) -> date | None:
-        if v and v > date.today():
+    def _not_in_future(cls, v: date | None, info: ValidationInfo) -> date | None:
+        # Someone working their notice has a last day that hasn't come yet.
+        on_notice = info.field_name == "breach_date" and info.data.get("matter") == "dismissed"
+        if v and v > date.today() and not on_notice:
             raise ValueError("can't be in the future")
         return v
+
+    @model_validator(mode="after")
+    def _dates_in_order(self):
+        _check_employment_dates(self, self.matter == "dismissed")
+        return self
 
 
 class IntakeReceipt(BaseModel):
@@ -114,7 +163,12 @@ class CaseOut(BaseModel):
     client_name: str
     counterparty: str
     description: str
+    claim_type: ClaimType = "contract"
     breach_date: date | None
+    employment_started: date | None = None
+    acas_from: date | None = None
+    acas_to: date | None = None
+    time_limit: TimeLimit | None = None  # tribunal claims only
     status: str
     created_at: datetime
     documents: list[DocumentOut] = []
@@ -127,13 +181,17 @@ class CaseOut(BaseModel):
 
 
 class Element(str, Enum):
-    """Elements a claimant must evidence in a breach-of-contract claim."""
+    """Elements a claimant must evidence. Each claim type uses its own (services/claims.py)."""
 
     CONTRACT_FORMED = "contract_formed"
     TERMS_IDENTIFIED = "terms_identified"
     BREACH = "breach"
     LOSS = "loss"
     CAUSATION = "causation"
+    EMPLOYMENT = "employment"
+    SERVICE = "service"
+    DISMISSAL = "dismissal"
+    UNFAIRNESS = "unfairness"
     PRE_ACTION = "pre_action"
 
 
@@ -143,6 +201,10 @@ ELEMENT_LABELS = {
     Element.BREACH: "Breach",
     Element.LOSS: "Loss",
     Element.CAUSATION: "Causation",
+    Element.EMPLOYMENT: "Employee status",
+    Element.SERVICE: "Length of service",
+    Element.DISMISSAL: "Dismissal",
+    Element.UNFAIRNESS: "Unfairness",
     Element.PRE_ACTION: "Pre-action steps",
 }
 

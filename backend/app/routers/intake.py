@@ -13,7 +13,7 @@ from starlette.responses import JSONResponse
 
 from app.config import settings
 from app.db import get_db
-from app.models import Case, Document, Intake
+from app.models import Case, ClaimDetails, Document, Intake
 from app.schemas import INTAKE_MATTERS, IntakeAnswers, IntakeReceipt
 from app.services.documents import UnsupportedDocument, extract_text
 from app.services.rate_limit import RateLimiter
@@ -66,6 +66,8 @@ def _parse(answers: str) -> IntakeAnswers:
     try:
         return IntakeAnswers.model_validate_json(answers)
     except ValidationError as e:
+        if rule := next((err for err in e.errors() if not err["loc"]), None):  # dates that don't fit together
+            raise HTTPException(422, f"{rule['msg'].removeprefix('Value error, ')}.") from e
         fields = sorted({str(err["loc"][0]).replace("_", " ") for err in e.errors() if err["loc"]})
         raise HTTPException(422, f"Please check: {', '.join(fields) or 'your answers'}.") from e
 
@@ -113,7 +115,12 @@ def submit_intake(
         contact_email=a.contact_email if keep else "",
         contact_phone=a.contact_phone if keep else "",
     )
+    claim = None
+    if a.matter == "dismissed":
+        claim = ClaimDetails(claim_type="unfair_dismissal", employment_started=a.employment_started,
+                             acas_from=a.acas_from, acas_to=a.acas_to)
     db.add(Case(
+        claim=claim,
         title=f"{INTAKE_MATTERS[a.matter]}: {a.counterparty}",
         client_name=a.client_name,
         counterparty=a.counterparty,

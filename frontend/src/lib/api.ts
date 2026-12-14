@@ -18,7 +18,14 @@ export type Case = {
   client_name: string;
   counterparty: string;
   description: string;
+  claim_type: ClaimType;
+  /** Date of breach or, for unfair dismissal, the date employment ended. */
   breach_date: string | null;
+  employment_started: string | null;
+  acas_from: string | null;
+  acas_to: string | null;
+  /** Tribunal claims only. Worked out by the API, which knows the Acas and 2026 rules. */
+  time_limit: TimeLimit | null;
   status: string;
   created_at: string;
   documents: DocumentOut[];
@@ -61,7 +68,7 @@ export type Judgment = {
   checked_at: string;
 };
 
-export type Matter = "unpaid" | "goods" | "services" | "ended" | "other";
+export type Matter = "unpaid" | "goods" | "services" | "ended" | "dismissed" | "other";
 
 /** Mirrors IntakeAnswers in backend/app/schemas.py. */
 export type IntakeAnswers = {
@@ -70,6 +77,9 @@ export type IntakeAnswers = {
   agreed: string;
   went_wrong: string;
   breach_date: string | null;
+  employment_started: string | null;
+  acas_from: string | null;
+  acas_to: string | null;
   cost: string;
   contacted: string;
   client_name: string;
@@ -81,8 +91,30 @@ export type IntakeAnswers = {
 
 export type CaseCreate = Pick<
   Case,
-  "title" | "client_name" | "counterparty" | "description" | "breach_date"
+  | "title"
+  | "client_name"
+  | "counterparty"
+  | "description"
+  | "claim_type"
+  | "breach_date"
+  | "employment_started"
+  | "acas_from"
+  | "acas_to"
 >;
+
+export type ClaimType = "contract" | "unfair_dismissal";
+
+export const CLAIM_LABELS: Record<ClaimType, string> = {
+  contract: "Contract dispute",
+  unfair_dismissal: "Unfair dismissal",
+};
+
+export type TimeLimit = {
+  last_day: string;
+  months: number;
+  extended: boolean;
+  paused_since: string | null;
+};
 
 export type Element =
   | "contract_formed"
@@ -90,6 +122,10 @@ export type Element =
   | "breach"
   | "loss"
   | "causation"
+  | "employment"
+  | "service"
+  | "dismissal"
+  | "unfairness"
   | "pre_action";
 
 export type ExtractedFact = {
@@ -107,7 +143,7 @@ export type ProvisionRef = {
   citation: string;
   title: string;
   url: string;
-  /** Found by keywords, added by a search for similar meaning, or applied by the limitation check. */
+  /** Found by keywords, added by a search for similar meaning, or applied by a date rule. */
   via: "search" | "meaning" | "rule";
   score: number | null;
 };
@@ -186,6 +222,13 @@ export class ApiError extends Error {
   }
 }
 
+/** The API sends a sentence, or a list of problems when a field is wrong. */
+function errorText(detail: unknown): string | undefined {
+  if (typeof detail === "string") return detail;
+  if (!Array.isArray(detail)) return undefined;
+  return detail.map((d) => String(d?.msg ?? "").replace(/^Value error, /, "")).join(". ") || undefined;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const pending = fetch(`${API_URL}${path}`, { cache: "no-store", ...init });
   // Only reads count as "waking up": an assessment or upload can be slow on its own.
@@ -193,7 +236,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await (isRead ? trackSlow(pending) : pending);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(body.detail ?? `Request failed (${res.status})`, res.status);
+    throw new ApiError(errorText(body.detail) ?? `Request failed (${res.status})`, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json();
@@ -256,5 +299,9 @@ export const ELEMENT_LABELS: Record<Element, string> = {
   breach: "Breach",
   loss: "Loss",
   causation: "Causation",
+  employment: "Employee status",
+  service: "Length of service",
+  dismissal: "Dismissal",
+  unfairness: "Unfairness",
   pre_action: "Pre-action steps",
 };

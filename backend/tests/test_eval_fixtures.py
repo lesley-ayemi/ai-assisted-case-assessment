@@ -7,13 +7,14 @@ from pathlib import Path
 import pytest
 
 from app.schemas import Element
+from app.services.claims import CLAIMS
+from app.services.deadlines import EmploymentDates, date_checks
 from app.services.legal_search import (
     PROVISIONS_PER_CASE,
     load_provisions,
     search_case,
     search_hybrid,
 )
-from app.services.readiness import LIMITATION_PROVISION_ID, limitation_flags
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 CASES_DIR = EVALS / "cases"
@@ -31,9 +32,13 @@ KNOWN_EXPECTED_KEYS = {
 }
 
 # Fewest expected provisions the search may find before the build fails. One below the
-# figures measured when this was set (11 of 13, 14 of 25, 10 of 25), as the model's
+# figures measured when this was set (11 of 13, 14 of 25, 10 of 25, 14 of 16), as the model's
 # arithmetic can differ slightly between processors.
-MIN_FOUND = {"cases": 10, "choose": 13, "test": 9}
+MIN_FOUND = {"cases": 10, "choose": 13, "test": 9, "dismissal": 13}
+
+
+def claim_type(spec: dict) -> str:
+    return spec.get("claim_type", "contract")
 
 
 def load(folder: Path) -> dict:
@@ -73,27 +78,30 @@ def test_fixture_is_well_formed(folder: Path):
 
     for pid in exp.get("provisions", []):
         assert pid in PROVISION_IDS, f"provision {pid} is not in the corpus"
-        assert pid != LIMITATION_PROVISION_ID, "limitation is applied by rule, not retrieval"
+        assert pid not in CLAIMS[claim_type(spec)].rule_provisions, "applied by rule, not retrieval"
 
 
 QUERIES = json.loads((EVALS / "retrieval_queries.json").read_text())
 
 
 def labelled(name: str) -> list[tuple[str, list[str], list[str]]]:
-    if name != "cases":
+    if name in ("choose", "test"):
         return [(text, [], ids) for text, ids in QUERIES[name]]
+    claim = "unfair_dismissal" if name == "dismissal" else "contract"
     specs = [(folder, load(folder)) for folder in CASES]
-    return [
+    items = [
         (s["description"], [(f / d).read_text() for d in s["documents"]], s["expected"]["provisions"])
         for f, s in specs
-        if s["expected"].get("provisions")
+        if s["expected"].get("provisions") and claim_type(s) == claim
     ]
+    return items + [(text, [], ids) for text, ids in QUERIES.get(name, [])]
 
 
 def found(name: str, search) -> int:
     hits = 0
+    claim = "unfair_dismissal" if name == "dismissal" else "contract"
     for text, docs, expected in labelled(name):
-        ranked = {h.provision.id for h in search(text, docs)}
+        ranked = {h.provision.id for h in search(text, docs, claim_type=claim)}
         assert len(ranked) <= PROVISIONS_PER_CASE
         hits += sum(pid in ranked for pid in expected)
     return hits
@@ -102,7 +110,7 @@ def found(name: str, search) -> int:
 def test_query_labels_are_well_formed():
     texts = [text for split in ("choose", "test") for text, _ in QUERIES[split]]
     assert len(set(texts)) == len(texts) == 48
-    for split in ("choose", "test"):
+    for split in ("choose", "test", "dismissal"):
         for _, ids in QUERIES[split]:
             assert ids and set(ids) <= PROVISION_IDS
 
@@ -115,8 +123,8 @@ def test_retrieval_recall_does_not_regress(name: str):
 
 def test_embeddings_still_earn_their_place():
     """With the same number of results, hybrid must not lose to keywords, and must win on new words."""
-    def keywords(text, docs):
-        return search_case(text, docs, PROVISIONS_PER_CASE)
+    def keywords(text, docs, claim_type):
+        return search_case(text, docs, PROVISIONS_PER_CASE, claim_type=claim_type)
 
     assert found("cases", search_hybrid) >= found("cases", keywords)
     assert found("test", search_hybrid) > found("test", keywords)
@@ -127,7 +135,11 @@ def test_expected_limitation_flags_match_rules(folder: Path):
     """Limitation flags are deterministic, so the labels can be checked without the model."""
     spec = load(folder)
     breach = date.fromisoformat(spec["breach_date"]) if spec["breach_date"] else None
-    flags = limitation_flags(breach, today=date.fromisoformat(spec["as_of"]))
+    def day(key: str) -> date | None:
+        return date.fromisoformat(spec[key]) if spec.get(key) else None
+
+    dates = EmploymentDates(day("employment_started"), day("acas_from"), day("acas_to"))
+    flags = [c.flag for c in date_checks(claim_type(spec), breach, day("as_of"), dates)]
     for expected in spec["expected"].get("flags_should_include", []):
         assert any(expected in f for f in flags), f"'{expected}' not in {flags}"
     if not spec["expected"].get("flags_should_include"):

@@ -7,7 +7,8 @@ the model as "stub".
 
 import re
 
-from app.schemas import Element, ExtractedFact, ExtractedFacts, LegalIssue, SourceRef
+from app.schemas import ClaimType, Element, ExtractedFact, ExtractedFacts, LegalIssue, SourceRef
+from app.services.claims import CLAIMS
 from app.services.legal_search import Provision
 
 STUB_MODEL = "stub"
@@ -20,7 +21,7 @@ def _rx(pattern: str) -> re.Pattern[str]:
 
 
 # First match wins, so the more specific patterns come first.
-PATTERNS: list[tuple[Element, re.Pattern[str]]] = [
+CONTRACT_PATTERNS: list[tuple[Element, re.Pattern[str]]] = [
     (Element.TERMS_IDENTIFIED, _rx(r"\bshall\b|\bmay (reject|terminate)|^(price|contract sum)\b")),
     (Element.LOSS, _rx(r"£\s?\d")),
     (Element.PRE_ACTION, _rx(r"letter before|reject|notice|demand")),
@@ -33,6 +34,27 @@ PATTERNS: list[tuple[Element, re.Pattern[str]]] = [
 # The other side denying the claim or blaming the client. Only looked for in documents.
 ADVERSE = _rx(r"\bwe (deny|dispute|do not accept)\b|\byour (handling|fault)\b")
 
+DISMISSAL_PATTERNS: list[tuple[Element, re.Pattern[str]]] = [
+    (Element.LOSS, _rx(r"£\s?\d")),
+    (Element.PRE_ACTION, _rx(r"\bacas\b|\bappeal|grievance")),
+    (Element.SERVICE, _rx(r"start date|\bsince \w+ ?\d{4}|years'? service|continuous(ly)? employ|\bstarted (work|on)\b")),
+    (Element.UNFAIRNESS, _rx(
+        r"no (warning|investigation|meeting|hearing|reason)|without (a |any )?(warning|meeting|hearing|investigation)"
+        r"|not (told|asked|allowed|given)|never (told|asked|warned)"
+    )),
+    (Element.DISMISSAL, _rx(r"dismiss|sacked|terminat|employment (will )?end|redundan|last day|resign")),
+    (Element.EMPLOYMENT, _rx(r"employee|employer|contract of employment|job title|payslip|\bemployed\b")),
+]
+DISMISSAL_ADVERSE = _rx(
+    r"\bwe (are satisfied|deny|do not accept)\b|self-employed|\b(final|first) written warning\b|you (chose|decided) to resign"
+)
+
+# (patterns, the other side's words, the element a bare denial disputes)
+BY_CLAIM = {
+    "contract": (CONTRACT_PATTERNS, ADVERSE, Element.BREACH),
+    "unfair_dismissal": (DISMISSAL_PATTERNS, DISMISSAL_ADVERSE, Element.UNFAIRNESS),
+}
+
 
 def _lines(text: str) -> list[str]:
     # Split into lines and sentences, but not after an initial ("Signed: A. Marsh").
@@ -44,15 +66,17 @@ def extract_facts(
     description: str,
     documents: list[tuple[int, str, str]],
     provisions: list[Provision] | None = None,
+    claim_type: ClaimType = "contract",
 ) -> ExtractedFacts:
-    counts = dict.fromkeys(Element, 0)
+    patterns, adverse_words, disputed = BY_CLAIM[claim_type]
+    counts = dict.fromkeys(CLAIMS[claim_type].weights, 0)
     facts: list[ExtractedFact] = []
     for doc_id, text in [(0, description), *((d, t) for d, _, t in documents)]:
         for line in _lines(text):
-            element = next((e for e, rx in PATTERNS if rx.search(line)), None)
-            adverse = doc_id != 0 and ADVERSE.search(line) is not None
+            element = next((e for e, rx in patterns if rx.search(line)), None)
+            adverse = doc_id != 0 and adverse_words.search(line) is not None
             if adverse:
-                element = element or Element.BREACH  # a bare denial disputes the breach
+                element = element or disputed
             elif element is None or counts[element] >= MAX_FACTS_PER_ELEMENT:
                 continue
             else:

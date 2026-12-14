@@ -19,8 +19,12 @@ const MATTERS: { value: Matter; label: string }[] = [
   { value: "goods", label: "Goods were faulty or never arrived" },
   { value: "services", label: "Work was poor or not finished" },
   { value: "ended", label: "They ended the contract early" },
+  { value: "dismissed", label: "I lost my job or was forced to resign" },
   { value: "other", label: "Something else" },
 ];
+
+const DATES = ["breach_date", "employment_started", "acas_from", "acas_to"];
+const NO_EMPLOYMENT_DATES = { employment_started: null, acas_from: null, acas_to: null };
 
 const STEPS = ["What happened", "Documents", "About you"];
 
@@ -30,6 +34,9 @@ const EMPTY: Omit<IntakeAnswers, "matter" | "understood"> & { matter: Matter | "
   agreed: "",
   went_wrong: "",
   breach_date: null,
+  employment_started: null,
+  acas_from: null,
+  acas_to: null,
   cost: "",
   contacted: "",
   client_name: "",
@@ -136,7 +143,7 @@ function Files({ files, onChange }: { files: File[]; onChange: (files: File[]) =
   );
 }
 
-function Sent({ reference, demo }: { reference: string; demo: boolean }) {
+function Sent({ reference, demo, dismissed }: { reference: string; demo: boolean; dismissed: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -159,8 +166,10 @@ function Sent({ reference, demo }: { reference: string; demo: boolean }) {
         <li>If they can, they&apos;ll contact you using the details you gave.</li>
       </ol>
       <p className="mt-6 rounded-md bg-warn-tint px-4 py-3 text-sm text-warn">
-        Sending this form doesn&apos;t stop time running on your claim. If you have a deadline coming up, speak to a
-        solicitor now.
+        Sending this form doesn&apos;t stop time running on your claim.{" "}
+        {dismissed
+          ? "Tribunal time limits are short, often three months, and you have to contact Acas before you can claim."
+          : "If you have a deadline coming up, speak to a solicitor now."}
       </p>
       {demo && (
         <p className="mt-6 border-t border-line-soft pt-4 text-sm text-ink-soft">
@@ -182,6 +191,7 @@ export default function IntakeForm() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reference, setReference] = useState<string | null>(null);
+  const dismissed = answers.matter === "dismissed";
   const form = useRef<HTMLFormElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
@@ -207,7 +217,7 @@ export default function IntakeForm() {
     for (const key of Object.keys(EMPTY) as (keyof typeof EMPTY)[]) {
       if (!f.has(key)) continue;
       const value = String(f.get(key)).trim();
-      Object.assign(next, { [key]: key === "breach_date" ? value || null : value });
+      Object.assign(next, { [key]: DATES.includes(key) ? value || null : value });
     }
     setAnswers(next);
     return next;
@@ -227,7 +237,8 @@ export default function IntakeForm() {
     setSending(true);
     setError(null);
     try {
-      const body = { ...all, matter: all.matter as Matter, understood: true };
+      const other = all.matter === "dismissed" ? {} : NO_EMPLOYMENT_DATES; // left from an earlier choice
+      const body = { ...all, ...other, matter: all.matter as Matter, understood: true };
       setReference((await api.submitIntake(body, files, website)).reference);
     } catch (err) {
       setError(err instanceof Error && err.name === "ApiError" ? err.message : "We couldn't send your form. Please try again.");
@@ -235,13 +246,13 @@ export default function IntakeForm() {
     }
   }
 
-  if (reference) return <Sent reference={reference} demo={demo} />;
+  if (reference) return <Sent reference={reference} demo={demo} dismissed={dismissed} />;
 
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Tell us about your dispute</h1>
       <p className="mt-2 text-ink-soft">
-        For contract disputes in England and Wales. It takes about ten minutes, and a solicitor reviews what you send.
+        For contract disputes and dismissals in England and Wales. It takes about ten minutes, and a solicitor reviews what you send.
       </p>
 
       {demo && (
@@ -283,7 +294,8 @@ export default function IntakeForm() {
                         name="matter"
                         value={m.value}
                         required
-                        defaultChecked={answers.matter === m.value}
+                        checked={answers.matter === m.value}
+                        onChange={() => setAnswers((a) => ({ ...a, matter: m.value }))}
                         className="size-4 accent-brand"
                       />
                       {m.label}
@@ -291,13 +303,22 @@ export default function IntakeForm() {
                   ))}
                 </div>
               </fieldset>
-              <FormField label="Who is the dispute with?" hint="The person or company on the other side.">
+              <FormField
+                label={dismissed ? "Who did you work for?" : "Who is the dispute with?"}
+                hint={dismissed ? "The employer named on your contract or payslip." : "The person or company on the other side."}
+              >
                 <input name="counterparty" required maxLength={150} defaultValue={answers.counterparty} className={field} />
               </FormField>
-              <FormField label="What was agreed?" hint="What each side promised, the price, and roughly when.">
+              <FormField
+                label={dismissed ? "What was your job?" : "What was agreed?"}
+                hint={dismissed ? "Your role, your pay, and whether you were an employee." : "What each side promised, the price, and roughly when."}
+              >
                 <textarea name="agreed" required maxLength={5000} rows={4} defaultValue={answers.agreed} className={field} />
               </FormField>
-              <FormField label="What went wrong?" hint="Use your own words. Include dates and amounts if you know them.">
+              <FormField
+                label={dismissed ? "How did it end?" : "What went wrong?"}
+                hint={dismissed ? "The reason they gave, and any warning or meeting beforehand." : "Use your own words. Include dates and amounts if you know them."}
+              >
                 <textarea
                   name="went_wrong"
                   required
@@ -307,13 +328,39 @@ export default function IntakeForm() {
                   className={field}
                 />
               </FormField>
-              <FormField label="When did it go wrong?" hint="Your best estimate. Leave it blank if you're not sure." optional>
-                <DateField name="breach_date" forClient defaultValue={answers.breach_date ?? undefined} />
-              </FormField>
-              <FormField label="What has it cost you?" hint="Money lost, or what it will take to put right." optional>
+              {dismissed ? (
+                <div className="grid items-end gap-x-4 gap-y-6 sm:grid-cols-2">
+                  <FormField label="When did you start?" hint="Leave it blank if you're not sure." optional>
+                    <DateField name="employment_started" plain defaultValue={answers.employment_started ?? undefined} />
+                  </FormField>
+                  <FormField label="When was your last day?" hint="If you're working your notice, when it ends." optional>
+                    <DateField
+                      key="ended"
+                      name="breach_date"
+                      plain
+                      allowFuture
+                      defaultValue={answers.breach_date ?? undefined}
+                    />
+                  </FormField>
+                  <FormField label="When did you contact Acas?" hint="Leave it blank if you haven't." optional>
+                    <DateField name="acas_from" plain defaultValue={answers.acas_from ?? undefined} />
+                  </FormField>
+                  <FormField label="When did the Acas certificate arrive?" hint="Leave it blank if it hasn't." optional>
+                    <DateField name="acas_to" plain defaultValue={answers.acas_to ?? undefined} />
+                  </FormField>
+                </div>
+              ) : (
+                <FormField label="When did it go wrong?" hint="Your best estimate. Leave it blank if you're not sure." optional>
+                  <DateField key="breach" name="breach_date" plain defaultValue={answers.breach_date ?? undefined} />
+                </FormField>
+              )}
+              <FormField label="What has it cost you?" hint={dismissed ? "Pay lost so far, and any new work." : "Money lost, or what it will take to put right."} optional>
                 <textarea name="cost" maxLength={2000} rows={2} defaultValue={answers.cost} className={field} />
               </FormField>
-              <FormField label="Have you raised it with them?" hint="What you said, and what they said back." optional>
+              <FormField
+                label={dismissed ? "Did you appeal or complain?" : "Have you raised it with them?"}
+                hint="What you said, and what they said back."
+                optional>
                 <textarea name="contacted" maxLength={2000} rows={3} defaultValue={answers.contacted} className={field} />
               </FormField>
             </>
@@ -324,9 +371,12 @@ export default function IntakeForm() {
               <div className="text-sm text-ink-soft">
                 <p>Documents make the biggest difference. If you have them, add:</p>
                 <ul className="mt-2 list-disc space-y-1 pl-5">
-                  <li>the contract, order or quote you agreed</li>
-                  <li>emails or letters between you and the other side, including ones you disagree with</li>
-                  <li>invoices, receipts or reports showing what it cost</li>
+                  <li>{dismissed ? "your contract of employment or offer letter" : "the contract, order or quote you agreed"}</li>
+                  <li>
+                    {dismissed ? "the dismissal letter, and any warnings or texts" : "emails or letters between you and the other side"}
+                    , including ones you disagree with
+                  </li>
+                  <li>{dismissed ? "recent payslips" : "invoices, receipts or reports showing what it cost"}</li>
                 </ul>
                 <p className="mt-2">No documents to hand? You can carry on without them.</p>
               </div>

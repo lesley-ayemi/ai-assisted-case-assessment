@@ -13,7 +13,9 @@ import pymupdf
 from app.config import settings
 from app.models import Assessment, Case
 from app.schemas import ELEMENT_LABELS, AssessmentOut, Element
-from app.services.readiness import CREDIT, LIMITATION_YEARS, _add_years
+from app.services.claims import CLAIMS
+from app.services.deadlines import LIMITATION_YEARS, TRIBUNAL_WARNING_DAYS, add_years
+from app.services.readiness import CREDIT
 
 # Background fills are avoided throughout: PyMuPDF's Story repaints them on later pages.
 # Colours follow the web app's tokens.
@@ -59,7 +61,7 @@ th {{ color: {SOFT}; font-weight: normal; font-size: 8.5pt; }}
 HOW_FOUND = {
     "search": "Retrieved by keyword search",
     "meaning": "Added by a search for similar meaning",
-    "rule": "Applied by the limitation check",
+    "rule": "Applied by the date rules",
 }
 FOOTER = "Preliminary AI-assisted assessment for solicitor review. Not legal advice."
 
@@ -86,11 +88,25 @@ def _span(start: date, end: date) -> str:
 def _limitation(breach: date | None, today: date) -> tuple[str, str]:
     if breach is None:
         return "Breach date unknown, so the limitation period can't be checked", WARN
-    expiry = _add_years(breach, LIMITATION_YEARS)
+    expiry = add_years(breach, LIMITATION_YEARS)
     if expiry <= today:
         return f"Ended on {_date(expiry)}, {_span(expiry, today)} ago", BAD
-    colour = WARN if _add_years(today, 1) > expiry else OK
+    colour = WARN if add_years(today, 1) > expiry else OK
     return f"Ends on {_date(expiry)}, {_span(today, expiry)} left", colour
+
+
+def _tribunal_limit(case: Case, today: date) -> tuple[str, str]:
+    limit = case.time_limit
+    if limit is None:
+        return "End date unknown, so the time limit can't be checked", WARN
+    if limit.paused_since:
+        return f"Paused since {_date(limit.paused_since)} for Acas early conciliation", WARN
+    note = ", including time added by Acas early conciliation" if limit.extended else ""
+    if today > limit.last_day:
+        return f"Ended on {_date(limit.last_day)}{note}", BAD
+    left = (limit.last_day - today).days
+    colour = WARN if left <= TRIBUNAL_WARNING_DAYS else OK
+    return f"Last day to claim is {_date(limit.last_day)}{note} ({left} day{'s' if left != 1 else ''} left)", colour
 
 
 def _points(weight: float, status: str) -> float:
@@ -161,12 +177,24 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
     add("</tr></table>")
 
     # ---- Key details ----
-    limitation, limitation_colour = _limitation(case.breach_date, generated_at.date())
+    claim = CLAIMS[case.claim_type]
+    if case.claim_type == "unfair_dismissal":
+        started, acas_from, acas_to = (
+            _date(d) if d else "Not given" for d in (case.employment_started, case.acas_from, case.acas_to)
+        )
+        acas = acas_from if acas_from == "Not given" else f"Contacted {acas_from}. Certificate: {acas_to}"
+        time_limit = ("Tribunal time limit", *_tribunal_limit(case, generated_at.date()))
+        own_rows = [("Employment started", started, INK), ("Acas early conciliation", acas, INK)]
+    else:
+        time_limit = ("Limitation period", *_limitation(case.breach_date, generated_at.date()))
+        own_rows = []
     model = "Stub (keyword matching, no AI model)" if a.model == "stub" else a.model
     add("<h2>Case details</h2><table>")
     for label, value, colour in [
-        ("Date of alleged breach", _date(case.breach_date) if case.breach_date else "Not given", INK),
-        ("Limitation period", limitation, limitation_colour),
+        ("Type of claim", claim.label, INK),
+        (claim.date_label, _date(case.breach_date) if case.breach_date else "Not given", INK),
+        *own_rows,
+        time_limit,
         ("Documents reviewed", ", ".join(d.filename for d in case.documents) or "None (client's account only)", INK),
         ("Assessment", f"No. {a.id}, run {a.created_at:%d %b %Y %H:%M} UTC", INK),
         ("Extraction", model, WARN if a.model == "stub" else INK),
@@ -205,7 +233,7 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
     # ---- Readiness ----
     add("<h2>Evidence readiness</h2>")
     add(
-        '<p class="muted">How completely the evidence covers each element of a breach of contract claim. '
+        f'<p class="muted">How completely the evidence covers each element of {claim.phrase}. '
         "Two or more supporting facts earn an element's full points, one earns half, none earns nothing. "
         "It is not a prediction of outcome.</p>"
     )

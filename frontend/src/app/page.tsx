@@ -5,7 +5,7 @@ import { PRODUCT_NAME, REPO_URL, SAMPLE_REPORT_URL } from "@/lib/product";
 const STEPS = [
   {
     title: "Open a case",
-    body: "Record the parties, the date of the alleged breach, and the client's account in their own words.",
+    body: "Record the parties, the key dates, and the client's account in their own words.",
   },
   {
     title: "Upload the documents",
@@ -24,15 +24,15 @@ const CHECKS = [
   },
   {
     title: "Statutory citations are checked",
-    body: "Provisions are retrieved from 57 sections of seven Acts on legislation.gov.uk. A citation counts only if it quotes the statute word for word.",
+    body: "Provisions are retrieved from 76 sections of eight Acts on legislation.gov.uk. A citation counts only if it quotes the statute word for word.",
   },
   {
     title: "Evidence readiness, not a win rate",
     body: "A score out of 100 for how well the evidence covers contract, terms, breach, loss, causation and pre-action steps. It never predicts the outcome.",
   },
   {
-    title: "Limitation is applied by rule",
-    body: "The six-year period under the Limitation Act 1980, s.5 is calculated from the breach date and flagged when it's close or has passed.",
+    title: "Time limits are applied by rule",
+    body: "Contract claims get six years from the breach. Tribunal claims follow the 2026 and 2027 rule changes and Acas conciliation. Code works out the dates, not the AI.",
   },
 ];
 
@@ -64,7 +64,7 @@ function Hero() {
           See what the evidence proves before you take the case on
         </h1>
         <p className="mt-5 max-w-lg text-lg leading-relaxed text-ink-soft">
-          Upload the client&apos;s documents. {PRODUCT_NAME} pulls out the facts of a contract dispute,
+          Upload the client&apos;s documents. {PRODUCT_NAME} pulls out the facts of a contract dispute or dismissal,
           quotes the line each one comes from, and shows which parts of the claim still need
           evidence.
         </p>
@@ -77,7 +77,7 @@ function Hero() {
           </a>
         </div>
         <p className="mt-6 text-sm text-ink-faint">
-          For contract disputes in England and Wales. All case data in the demo is fictional.
+          For contract disputes and unfair dismissal claims in England and Wales. All case data in the demo is fictional.
         </p>
       </div>
 
@@ -203,13 +203,13 @@ function Results() {
           </div>
           <div className="border-t-2 border-ink pt-4">
             <dt className="text-sm text-ink-soft">Fictional disputes in the eval set</dt>
-            <dd className="mt-1 text-4xl font-semibold tabular-nums">20</dd>
+            <dd className="mt-1 text-4xl font-semibold tabular-nums">25</dd>
             <dd className="mt-1 text-sm text-ink-soft">each with expected facts, elements and flags</dd>
           </div>
           <div className="border-t-2 border-ink pt-4">
             <dt className="text-sm text-ink-soft">Statutory sections searched</dt>
-            <dd className="mt-1 text-4xl font-semibold tabular-nums">57</dd>
-            <dd className="mt-1 text-sm text-ink-soft">from seven Acts, via legislation.gov.uk</dd>
+            <dd className="mt-1 text-4xl font-semibold tabular-nums">76</dd>
+            <dd className="mt-1 text-sm text-ink-soft">from eight Acts, via legislation.gov.uk</dd>
           </div>
         </dl>
         <p className="mt-8 max-w-2xl text-sm text-ink-soft">

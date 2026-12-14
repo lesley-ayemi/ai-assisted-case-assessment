@@ -51,5 +51,17 @@
     ["The two companies changed their agreement behind our back, and it was meant to benefit us.", ["ukpga/1999/31/section/2"]],
     ["The work was paid for in 2017 and went wrong straight away. Is it too late to take them to court?", ["ukpga/1980/58/section/5"]],
     ["They lied to us about the damage for years, so we had no way of knowing we had a claim.", ["ukpga/1980/58/section/32"]]
+  ],
+  "dismissal": [
+    ["They sacked me on the spot and never asked for my side of it.", ["ukpga/1996/18/section/98"]],
+    ["I was dismissed the week after I told them I was pregnant.", ["ukpga/1996/18/section/99"]],
+    ["They got rid of me because I reported the boss for fiddling the accounts.", ["ukpga/1996/18/section/103A"]],
+    ["I refused to use a broken ladder and was told not to come back.", ["ukpga/1996/18/section/100"]],
+    ["I asked for my holiday pay, which I was owed, and they fired me for it.", ["ukpga/1996/18/section/104"]],
+    ["They made life so unbearable that I walked out.", ["ukpga/1996/18/section/95"]],
+    ["I was told to leave that day with no notice and no money in place of it.", ["ukpga/1996/18/section/86"]],
+    ["They say I was a contractor, but I worked set hours under their orders for years.", ["ukpga/1996/18/section/230"]],
+    ["How much could I get for the wages I have missed since they let me go?", ["ukpga/1996/18/section/123"]],
+    ["Would any payout be cut because I was partly to blame?", ["ukpga/1996/18/section/122", "ukpga/1996/18/section/123"]]
   ]
 }

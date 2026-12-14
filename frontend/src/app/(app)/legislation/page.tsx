@@ -292,7 +292,7 @@ export default function LegislationSearch({ searchParams }: { searchParams: Prom
             <>
               <h2 className="font-medium">Acts covered</h2>
               <p className="mt-1 text-xs text-ink-soft">
-                {stats ? `${stats.provisions} sections` : "Sections"} relevant to contract disputes
+                {stats ? `${stats.provisions} sections` : "Sections"} relevant to contract disputes and unfair dismissal
               </p>
               <ul className="mt-3 space-y-2 text-ink-soft">
                 {(stats?.acts ?? []).map((a) => (

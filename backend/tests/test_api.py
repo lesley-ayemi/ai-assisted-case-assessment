@@ -63,7 +63,7 @@ def test_upload_rejects_unsupported(client):
 def test_assessment_and_review_flow(client, monkeypatch):
     seen = {}
 
-    def fake_extract(description, docs, provisions):
+    def fake_extract(description, docs, provisions, claim_type):
         seen["provisions"] = provisions
         top = provisions[0]
         return ExtractedFacts(

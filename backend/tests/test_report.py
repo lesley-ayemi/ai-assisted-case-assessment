@@ -17,7 +17,7 @@ CASE = {
 def assessed(client, monkeypatch):
     """A case with one assessment: one verified fact, one fabricated fact, one bad citation."""
 
-    def fake_extract(description, docs, provisions):
+    def fake_extract(description, docs, provisions, claim_type):
         top = provisions[0]
         return ExtractedFacts(
             parties=["Harbour Signs Ltd", "Meridian Retail Ltd"],
