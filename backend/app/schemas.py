@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from enum import Enum
 from typing import Literal
 
@@ -155,6 +156,59 @@ class DocumentText(DocumentOut):
     text: str
 
 
+# ---------- Value and cost ----------
+
+
+class ClaimValueIn(BaseModel):
+    """The solicitor's figures, in pounds. Never filled in by the model."""
+
+    # Contract: the amount claimed. Dismissal: pay and benefits lost, after new earnings.
+    amount: Decimal = Field(ge=0, le=10_000_000, decimal_places=2)
+    # What the firm expects to charge to take it to a hearing, if known
+    own_costs: Decimal | None = Field(default=None, ge=0, le=10_000_000, decimal_places=2)
+    is_debt: bool = False  # contract only: a fixed price that wasn't paid
+    # Dismissal only
+    weekly_pay: Decimal | None = Field(default=None, gt=0, le=100_000, decimal_places=2)
+    age: int | None = Field(default=None, ge=13, le=100)  # when employment ended
+
+
+class MoneyLine(BaseModel):
+    label: str
+    low: float
+    high: float  # same as low unless it is a range
+    note: str = ""
+
+
+class Outcome(BaseModel):
+    """What the client would be left with, or out of pocket by, after a trial."""
+
+    result: Literal["win", "lose"]
+    low: float
+    high: float
+
+
+class ValueEstimate(BaseModel):
+    """Arithmetic on the solicitor's figures and published amounts. Says nothing about the odds."""
+
+    worth: float
+    track: Literal["small", "fast", "intermediate", "multi", "tribunal"]
+    worth_lines: list[MoneyLine]  # how `worth` is made up, if it has parts
+    cost_lines: list[MoneyLine]
+    outcomes: list[Outcome]  # empty if part of the sum isn't known
+    notes: list[str]
+    rates_checked: date
+
+
+class ClaimValueOut(BaseModel):
+    amount: float
+    own_costs: float | None
+    is_debt: bool
+    weekly_pay: float | None
+    age: int | None
+    updated_at: datetime
+    estimate: ValueEstimate
+
+
 class CaseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -174,6 +228,7 @@ class CaseOut(BaseModel):
     documents: list[DocumentOut] = []
     triage_band: TriageBand | None = None
     judgments: list[JudgmentOut] = []
+    value: ClaimValueOut | None = None  # once the solicitor has entered the figures
     intake: IntakeOut | None = None  # set if the client sent it through the public form
 
 

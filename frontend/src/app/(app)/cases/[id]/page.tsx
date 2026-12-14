@@ -21,6 +21,7 @@ import { CaseSkeleton } from "@/components/Skeletons";
 import ReadinessPanel from "@/components/ReadinessPanel";
 import TriagePanel from "@/components/TriagePanel";
 import ReviewPanel from "@/components/ReviewPanel";
+import ValuePanel from "@/components/ValuePanel";
 import { btn, Card, caseStatus, Pill, Spinner, type Tone } from "@/components/ui";
 import { api, ApiError, ELEMENT_LABELS, reportUrl, type Assessment, type Case } from "@/lib/api";
 
@@ -155,19 +156,23 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
             <AssessmentView
               assessment={latest}
               caseDocs={c.documents}
+              value={<ValuePanel c={c} onChange={load} />}
               caseLaw={<CaseLawPanel c={c} assessment={latest} onChange={load} />}
               busy={!!busy}
               onReview={(decision, note) => run("review", () => api.review(caseId, latest.id, decision, note))}
             />
           ) : (
-            <div className="rounded-lg border border-dashed bg-white px-6 py-14 text-center">
-              <Gauge size={28} className="mx-auto text-ink-faint" aria-hidden />
-              <p className="mt-3 font-medium">No assessment yet</p>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-ink-soft">
-                Upload the documents, then run the assessment to extract facts and check the
-                evidence for each element of the claim.
-              </p>
-            </div>
+            <>
+              <div className="rounded-lg border border-dashed bg-white px-6 py-14 text-center">
+                <Gauge size={28} className="mx-auto text-ink-faint" aria-hidden />
+                <p className="mt-3 font-medium">No assessment yet</p>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-ink-soft">
+                  Upload the documents, then run the assessment to extract facts and check the
+                  evidence for each element of the claim.
+                </p>
+              </div>
+              <ValuePanel c={c} onChange={load} />
+            </>
           )}
         </div>
       </div>
@@ -178,12 +183,14 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
 function AssessmentView({
   assessment: a,
   caseDocs,
+  value,
   caseLaw,
   busy,
   onReview,
 }: {
   assessment: Assessment;
   caseDocs: Case["documents"];
+  value: React.ReactNode;
   caseLaw: React.ReactNode;
   busy: boolean;
   onReview: (decision: string, note: string) => void;
@@ -219,6 +226,8 @@ function AssessmentView({
       <AssessmentSummary assessment={a} />
 
       {a.readiness.triage && <TriagePanel triage={a.readiness.triage} />}
+
+      {value}
 
       <ReadinessPanel readiness={a.readiness} />
 

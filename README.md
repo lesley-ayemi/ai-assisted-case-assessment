@@ -35,6 +35,7 @@ Screenshots were captured in stub mode (no API key), so the facts are whole line
 | Explainable, deterministic evidence-readiness score (not a win probability) | `backend/app/services/readiness.py` |
 | Two claim types, each with its own elements, weights, statutes and prompt wording: breach of contract and unfair dismissal | `backend/app/services/claims.py` |
 | Date rules in code: six years for contract; for dismissal, the 2026 and 2027 changes to the time limit and qualifying service, and time added by Acas conciliation | `backend/app/services/deadlines.py` |
+| Value and cost panel: court track, fees, costs at stake and tribunal awards, worked out in code from the solicitor's figures | `backend/app/services/value.py` |
 | Human-in-the-loop review with audit trail | `POST /cases/{id}/assessments/{id}/review` |
 | PDF assessment report: review status, verification marks, sources and attribution | `backend/app/services/report.py` |
 | Evaluation suite: offline retrieval metrics plus full-pipeline checks | `evals/` |
@@ -78,6 +79,23 @@ Everything depends on the date employment ended. The rules below come from the E
 - Only ordinary unfair dismissal has its own elements. Discrimination, unpaid wages and redundancy pay aren't covered.
 
 **Not validated against real outcomes.** The plan was to compare the triage band with [CLC-UKET](https://arxiv.org/abs/2409.08098), a dataset of employment tribunal decisions. Access is limited to university researchers with ethical approval, so that hasn't been done. The band reports how much of a claim is documented, and nothing here shows that it tracks who wins.
+
+### Value and cost
+
+The solicitor enters the amount claimed (or pay, age and losses for a dismissal) and, if known, the firm's own costs. Code does the rest from published amounts, checked on 14 December 2026:
+
+| Amount claimed | Usual track (CPR 26.9) | Costs the loser pays after a trial |
+|---|---|---|
+| Up to £10,000 | small claims | a small fixed sum for starting the claim (CPR 27.14) |
+| Up to £25,000 | fast | fixed: PD 45 Table 12 |
+| Up to £100,000 | intermediate | fixed: PD 45 Table 14, for a one-day trial |
+| More | multi-track | not fixed, so no total is shown |
+
+- Court fees come from [EX50](https://www.gov.uk/government/publications/fees-in-the-civil-and-family-courts-main-fees-ex50/civil-court-fees-ex50) and the fixed costs from [Practice Direction 45](https://www.justice.gov.uk/courts/procedure-rules/civil/rules/part45-fixed-costs/practice-direction-45-fixed-costs).
+- A fast track debt is put in complexity band 1 and other money claims in band 3. On the intermediate track a debt is band 1 and anything else is shown as a range from band 2 to band 3. The court or the parties can choose another band.
+- Dismissals get the basic award (s.119, with the weekly pay limit for the date employment ended) and the loss entered as the compensatory award. That is held to the s.124 cap only where employment ended before 1 January 2027, when the cap is abolished.
+- The amounts are constants in `value.py`. Award limits change each April, and court fees and fixed costs change from time to time, so they need checking.
+- The panel shows what winning or losing would leave, side by side. It doesn't weigh them, because the app has no basis for saying how likely either is.
 
 ### PDF report
 
@@ -240,6 +258,7 @@ Caveats: the samples are small, the labels and questions were written by the sam
 - [x] Public client intake form
 - [x] Solicitor-led case law with word-for-word quote checks
 - [x] Second claim type: unfair dismissal
+- [x] Value and cost panel
 - [ ] Compare the triage band with real outcomes (CLC-UKET is open to university researchers only)
 - [ ] Automatic case law search (needs a computational analysis licence from The National Archives)
 - [x] Solicitor review with audit trail

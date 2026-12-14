@@ -97,3 +97,14 @@ def test_report_for_wrong_case_is_404(assessed):
     other = client.post("/cases", json={**CASE, "title": "Other"}).json()["id"]
     assert client.get(f"/cases/{other}/assessments/{aid}/report.pdf").status_code == 404
     assert client.get(f"/cases/{case_id}/assessments/999/report.pdf").status_code == 404
+
+
+def test_a_section_heading_is_never_left_at_the_foot_of_a_page():
+    from app.services.report import render_pdf
+
+    for lines in range(10, 60):  # somewhere in here the heading lands on the last line of page 1
+        html = "<p>Line</p>" * lines + "<h2>Value &amp; cost</h2><p>The sums</p>" + "<p>Line</p>" * 30
+        doc = pymupdf.open(stream=render_pdf(html, "t"), filetype="pdf")
+        for page in doc:
+            text = page.get_text()
+            assert ("Value & cost" in text) == ("The sums" in text)

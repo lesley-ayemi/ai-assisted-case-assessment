@@ -13,9 +13,9 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Case, ClaimDetails, Document, Intake
+from app.models import Case, ClaimDetails, ClaimValue, Document, Intake
 from app.routers.cases import review_assessment, run_assessment
-from app.schemas import ReviewDecision
+from app.schemas import ClaimValueIn, ReviewDecision
 from app.services.documents import extract_text
 
 log = logging.getLogger(__name__)
@@ -29,6 +29,12 @@ DEMO_CASES = [
     ("24-resigned-after-pay-cut", True, None),
     ("04-defective-worktops", True, None),
 ]
+# Figures a solicitor might have entered. The firm's own costs are invented.
+DEMO_VALUES = {
+    "07-near-limitation": ClaimValueIn(amount=26_300, is_debt=True, own_costs=14_000),
+    "24-resigned-after-pay-cut": ClaimValueIn(amount=9_500, weekly_pay="615.38", age=44, own_costs=8_000),
+    "04-defective-worktops": ClaimValueIn(amount=18_500, own_costs=15_000),
+}
 # Shown as sent in by the client. The contact is fictional.
 FROM_CLIENT_FORM = "11-description-only"
 
@@ -58,6 +64,8 @@ def seed_demo(db: Session, cases_dir: Path = EVAL_CASES) -> int:
                 for k in ("employment_started", "acas_from", "acas_to") if spec.get(k)
             }
             case.claim = ClaimDetails(claim_type=claim_type, **dates)
+        if figures := DEMO_VALUES.get(folder):
+            case.claim_value = ClaimValue(figures=figures)
         if folder == FROM_CLIENT_FORM:
             case.intake = Intake(
                 reference="CQ-DEMX2345", contact_name="Sofia Marsh", contact_email="sofia@saffronandsage.example"

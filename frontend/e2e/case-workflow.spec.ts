@@ -432,3 +432,59 @@ test("a client can report a dismissal on the public form", async ({ page }) => {
   await page.getByRole("link", { name: "Dismissal: Harrow Lane Logistics Ltd" }).first().click();
   await expect(page.getByRole("heading", { name: "Tribunal time limit" })).toBeVisible();
 });
+
+test("the value panel works out the track, fees and what is at stake", async ({ page, request }) => {
+  const created = await request.post("http://localhost:8010/cases", {
+    data: { title: "Value check", client_name: "A Ltd", counterparty: "B Ltd", description: "Cracked worktops." },
+  });
+  await page.goto(`/cases/${(await created.json()).id}`);
+  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Value and cost" }) }).last();
+  await panel.getByRole("button", { name: "Add figures" }).click();
+
+  // An amount that isn't a number is explained, and nothing is saved
+  await panel.getByLabel("Amount claimed").fill("about 18k");
+  await panel.getByRole("radio", { name: /Damages/ }).check();
+  await panel.getByRole("button", { name: "Save figures" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Enter amounts in pounds");
+
+  await panel.getByLabel("Amount claimed").fill("£18,500");
+  await panel.getByRole("button", { name: "Save figures" }).click();
+  await expect(panel.getByText("Fast track")).toBeVisible();
+  await expect(panel).toContainText("£925");
+  await expect(panel).toContainText("£12,983");
+  await expect(panel).toContainText("Add the firm's expected costs");
+
+  await panel.getByRole("button", { name: "Edit figures" }).click();
+  await expect(panel.getByRole("radio", { name: /Damages/ })).toBeChecked();
+  await panel.getByLabel("Own legal costs to trial").fill("15,000");
+  await panel.getByRole("button", { name: "Save figures" }).click();
+  await expect(panel).toContainText("£16,483 left for the client");
+  await expect(panel).toContainText("£29,527 out of pocket");
+  await page.reload();
+  await expect(panel).toContainText("£29,527 out of pocket");
+});
+
+test("a dismissal shows the basic and compensatory awards", async ({ page, request }) => {
+  const created = await request.post("http://localhost:8010/cases", {
+    data: {
+      title: "Award check",
+      client_name: "A",
+      counterparty: "B Ltd",
+      description: "I was dismissed.",
+      claim_type: "unfair_dismissal",
+      employment_started: "2018-02-05",
+      breach_date: "2026-11-06",
+    },
+  });
+  await page.goto(`/cases/${(await created.json()).id}`);
+  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Value and cost" }) }).last();
+  await panel.getByRole("button", { name: "Add figures" }).click();
+  await expect(panel.getByRole("radio")).toHaveCount(0);
+  await panel.getByLabel("Weekly pay").fill("615.38");
+  await panel.getByLabel("Age when employment ended").fill("44");
+  await panel.getByLabel("Pay and benefits lost").fill("9500");
+  await panel.getByRole("button", { name: "Save figures" }).click();
+  await expect(panel).toContainText("£5,846.11");
+  await expect(panel).toContainText("9.5 weeks at £615.38, for 8 full years of service");
+  await expect(panel).toContainText("There is no fee to make a claim");
+});

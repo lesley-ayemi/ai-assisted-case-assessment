@@ -5,13 +5,15 @@ database, so the test suite runs on SQLite with no setup.
 """
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from sqlalchemy import JSON, Date, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
-from app.schemas import TimeLimit
+from app.schemas import ClaimValueIn, ClaimValueOut, TimeLimit
 from app.services.deadlines import EmploymentDates, tribunal_limit
+from app.services.value import estimate_value
 
 
 def _now() -> datetime:
@@ -38,6 +40,9 @@ class Case(Base):
     )
 
     claim: Mapped["ClaimDetails | None"] = relationship(
+        back_populates="case", cascade="all, delete-orphan"
+    )
+    claim_value: Mapped["ClaimValue | None"] = relationship(
         back_populates="case", cascade="all, delete-orphan"
     )
     judgments: Mapped[list["CaseJudgment"]] = relationship(
@@ -74,6 +79,18 @@ class Case(Base):
         return tribunal_limit(self.breach_date, self.employment_dates)
 
     @property
+    def value(self) -> ClaimValueOut | None:
+        """The solicitor's figures with the estimate, worked out afresh from the case's dates."""
+        if self.claim_value is None:
+            return None
+        figures = self.claim_value.figures
+        return ClaimValueOut(
+            **figures.model_dump(),
+            updated_at=self.claim_value.updated_at,
+            estimate=estimate_value(self.claim_type, figures, self.employment_started, self.breach_date),
+        )
+
+    @property
     def triage_band(self) -> str | None:
         """Band from the latest assessment, unless the solicitor rejected that assessment."""
         latest = max(self.assessments, key=lambda a: a.id, default=None)
@@ -95,6 +112,45 @@ class ClaimDetails(Base):
     acas_to: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="claim")
+
+
+def _pounds(pence: int | None) -> Decimal | None:
+    return None if pence is None else Decimal(pence) / 100
+
+
+def _to_pence(pounds: Decimal | None) -> int | None:
+    return None if pounds is None else int(pounds * 100)
+
+
+class ClaimValue(Base):
+    """The solicitor's figures for the value and cost panel. Money is stored in pence."""
+
+    __tablename__ = "claim_values"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), unique=True)
+    amount_pence: Mapped[int]
+    own_costs_pence: Mapped[int | None]
+    is_debt: Mapped[bool] = mapped_column(default=False)
+    weekly_pay_pence: Mapped[int | None]
+    age: Mapped[int | None]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+    case: Mapped[Case] = relationship(back_populates="claim_value")
+
+    @property
+    def figures(self) -> ClaimValueIn:
+        return ClaimValueIn(
+            amount=_pounds(self.amount_pence), own_costs=_pounds(self.own_costs_pence),
+            is_debt=self.is_debt, weekly_pay=_pounds(self.weekly_pay_pence), age=self.age,
+        )
+
+    @figures.setter
+    def figures(self, v: ClaimValueIn) -> None:
+        self.amount_pence, self.own_costs_pence = _to_pence(v.amount), _to_pence(v.own_costs)
+        self.weekly_pay_pence = _to_pence(v.weekly_pay)
+        self.is_debt, self.age = v.is_debt, v.age
+        self.updated_at = _now()
 
 
 class Intake(Base):

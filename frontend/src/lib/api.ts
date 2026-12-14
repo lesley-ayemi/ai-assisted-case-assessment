@@ -33,6 +33,8 @@ export type Case = {
   triage_band: TriageBand | null;
   /** Added by the solicitor, each with a quote checked against the judgment. */
   judgments: Judgment[];
+  /** The solicitor's figures and what they come to. Null until entered. */
+  value: ClaimValue | null;
   /** Set if the client sent the case in through the public form. Contact fields are blank on the public demo. */
   intake: {
     reference: string;
@@ -41,6 +43,33 @@ export type Case = {
     contact_phone: string;
     submitted_at: string;
   } | null;
+};
+
+/** Mirrors ClaimValueIn in backend/app/schemas.py. Amounts are in pounds. */
+export type ClaimValueIn = {
+  /** Contract: the amount claimed. Dismissal: pay and benefits lost. */
+  amount: number;
+  own_costs: number | null;
+  is_debt: boolean;
+  weekly_pay: number | null;
+  age: number | null;
+};
+
+export type Track = "small" | "fast" | "intermediate" | "multi" | "tribunal";
+export type MoneyLine = { label: string; low: number; high: number; note: string };
+export type Outcome = { result: "win" | "lose"; low: number; high: number };
+
+export type ClaimValue = ClaimValueIn & {
+  updated_at: string;
+  estimate: {
+    worth: number;
+    track: Track;
+    worth_lines: MoneyLine[];
+    cost_lines: MoneyLine[];
+    outcomes: Outcome[];
+    notes: string[];
+    rates_checked: string;
+  };
 };
 
 export type TriageBand = "weak" | "unclear" | "promising";
@@ -262,6 +291,8 @@ export const api = {
   },
   getCase: (id: number) => request<Case>(`/cases/${id}`),
   createCase: (body: CaseCreate) => request<Case>("/cases", json(body)),
+  setValue: (id: number, body: ClaimValueIn) =>
+    request<Case>(`/cases/${id}/value`, { ...json(body), method: "PUT" }),
   uploadDocument: (caseId: number, file: File) => {
     const form = new FormData();
     form.append("file", file);

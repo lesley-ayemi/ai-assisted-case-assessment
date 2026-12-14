@@ -7,11 +7,12 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.models import Assessment, Case, ClaimDetails, Document
+from app.models import Assessment, Case, ClaimDetails, ClaimValue, Document
 from app.schemas import (
     AssessmentOut,
     CaseCreate,
     CaseOut,
+    ClaimValueIn,
     DocumentOut,
     DocumentText,
     ProvisionRef,
@@ -65,6 +66,27 @@ def list_cases(db: Session = Depends(get_db)):
 @router.get("/{case_id}", response_model=CaseOut)
 def get_case(case_id: int, db: Session = Depends(get_db)):
     return _get_case(db, case_id)
+
+
+@router.put("/{case_id}/value", response_model=CaseOut)
+def set_value(case_id: int, body: ClaimValueIn, db: Session = Depends(get_db)):
+    """Save the solicitor's figures. They replace any entered before."""
+    case = _get_case(db, case_id)
+    if case.claim_type == "unfair_dismissal":
+        if body.weekly_pay is None or body.age is None:
+            raise HTTPException(422, "Enter the client's weekly pay and their age when employment ended")
+        if body.is_debt:
+            raise HTTPException(422, "Only a contract claim can be a debt")
+    elif body.weekly_pay is not None or body.age is not None:
+        raise HTTPException(422, "Weekly pay and age are only for unfair dismissal claims")
+    elif body.amount == 0:
+        raise HTTPException(422, "Enter the amount claimed")
+    if case.claim_value is None:
+        case.claim_value = ClaimValue()
+    case.claim_value.figures = body
+    db.commit()
+    db.refresh(case)
+    return case
 
 
 @router.post("/{case_id}/documents", response_model=DocumentOut, status_code=201)

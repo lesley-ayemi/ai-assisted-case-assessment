@@ -6,6 +6,7 @@ PyMuPDF's Story API, which the app already uses for PDF text extraction.
 
 import io
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from html import escape
 
 import pymupdf
@@ -16,6 +17,7 @@ from app.schemas import ELEMENT_LABELS, AssessmentOut, Element
 from app.services.claims import CLAIMS
 from app.services.deadlines import LIMITATION_YEARS, TRIBUNAL_WARNING_DAYS, add_years
 from app.services.readiness import CREDIT
+from app.services.value import money, money_range
 
 # Background fills are avoided throughout: PyMuPDF's Story repaints them on later pages.
 # Colours follow the web app's tokens.
@@ -115,6 +117,59 @@ def _points(weight: float, status: str) -> float:
 
 def _fmt(n: float) -> str:
     return f"{n:g}"
+
+
+TRACKS = {
+    "small": "Small claims track",
+    "fast": "Fast track",
+    "intermediate": "Intermediate track",
+    "multi": "Multi-track",
+    "tribunal": "Employment tribunal",
+}
+OUTCOMES = {"win": "If the claim wins at trial", "lose": "If it loses at trial"}
+
+
+def _money(low: float, high: float) -> str:
+    """A sum or a range, for figures that can be negative."""
+    a, b = sorted((Decimal(str(low)), Decimal(str(high))), key=abs)
+    return money_range(abs(a), abs(b))
+
+
+def _value_section(case: Case) -> str:
+    v = case.value
+    if v is None:
+        return ""
+    e = v.estimate
+    out = [
+        "<h2>Value and cost</h2>",
+        f'<p><span class="big">{_e(money(Decimal(str(e.worth))))}</span> &#160; {_e(TRACKS[e.track])}</p>',
+        "<table>",
+    ]
+    rows = [(x.label, _money(x.low, x.high), x.note) for x in (*e.worth_lines, *e.cost_lines)]
+    if v.own_costs is not None:
+        rows.append(("Own legal costs to trial", _money(v.own_costs, v.own_costs), "The firm's estimate."))
+    for label, amount, note in rows:
+        out.append(
+            f'<tr><td width="30%">{_e(label)}</td><td width="24%" class="num"><b>{_e(amount)}</b></td>'
+            f'<td width="46%" class="muted">{_e(note)}</td></tr>'
+        )
+    for o in e.outcomes:
+        ahead = o.low >= 0
+        if o.low < 0 < o.high:
+            text = f"Between {_money(o.low, o.low)} out of pocket and {_money(o.high, o.high)} ahead"
+        else:
+            text = f"{_money(o.low, o.high)} {'left for the client' if ahead else 'out of pocket'}"
+        out.append(
+            f'<tr><td><b>{OUTCOMES[o.result]}</b></td><td colspan="2" style="color:{OK if ahead else BAD};">'
+            f"<b>{_e(text)}</b></td></tr>"
+        )
+    out.append("</table>")
+    out += [f'<p class="muted">{_e(n)}</p>' for n in e.notes]
+    out.append(
+        f'<p class="muted">Worked out from figures the solicitor entered on {_date(v.updated_at)} and amounts '
+        f"published at {_date(e.rates_checked)}. No AI was used. It doesn't say how likely the claim is to succeed.</p>"
+    )
+    return "\n".join(out)
 
 
 def build_report_html(case: Case, assessment: Assessment, generated_at: datetime) -> str:
@@ -229,6 +284,9 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
             '<p class="muted">A fixed rule based on the evidence supplied so far. Evidence that helps the '
             "other side never raises the band, but weighing it is for the solicitor. Not a prediction of outcome.</p>"
         )
+
+    # ---- Value and cost ----
+    add(_value_section(case))
 
     # ---- Readiness ----
     add("<h2>Evidence readiness</h2>")
@@ -409,7 +467,7 @@ def _rgb(hex_colour: str) -> tuple[float, float, float]:
     return tuple(int(h[k : k + 2], 16) / 255 for k in (0, 2, 4))  # type: ignore[return-value]
 
 
-def render_pdf(html: str, title: str, running_title: str = "", status: tuple[str, str] | None = None) -> bytes:
+def _lay_out(html: str) -> pymupdf.Document:
     buf = io.BytesIO()
     writer = pymupdf.DocumentWriter(buf)
     page_rect = pymupdf.paper_rect("a4")
@@ -422,8 +480,29 @@ def render_pdf(html: str, title: str, running_title: str = "", status: tuple[str
         story.draw(device)
         writer.end_page()
     writer.close()
+    return pymupdf.open(stream=buf.getvalue(), filetype="pdf")
 
-    doc = pymupdf.open(stream=buf.getvalue(), filetype="pdf")
+
+def _keep_headings_with_content(html: str) -> pymupdf.Document:
+    """Lay the report out again with a page break before any section heading left at the foot of a page.
+
+    Story ignores `page-break-after: avoid`, so this is done by looking at the result.
+    """
+    doc = _lay_out(html)
+    page = 0
+    while page < doc.page_count - 1:
+        lines = [x.strip() for x in doc[page].get_text(flags=0).splitlines() if x.strip()]
+        heading = f"<h2>{_e(lines[-1])}</h2>" if lines else ""
+        if heading and heading in html:
+            html = html.replace(heading, heading.replace("<h2>", '<h2 style="page-break-before: always;">'), 1)
+            doc = _lay_out(html)
+        page += 1
+    return doc
+
+
+def render_pdf(html: str, title: str, running_title: str = "", status: tuple[str, str] | None = None) -> bytes:
+    doc = _keep_headings_with_content(html)
+    page_rect = pymupdf.paper_rect("a4")
     total = doc.page_count
     left, right = 45, page_rect.width - 45
     for i, page in enumerate(doc):
