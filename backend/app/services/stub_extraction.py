@@ -64,7 +64,7 @@ def extract_facts(
 
     issues = [
         LegalIssue(
-            issue=f"Retrieved by keyword search: check whether {p.title.lower()} applies.",
+            issue=f"Retrieved by automatic search: check whether {p.title.lower()} applies.",
             provision_id=p.id,
             quote=" ".join(p.text.split()[:12]),
         )

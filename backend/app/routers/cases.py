@@ -20,7 +20,7 @@ from app.schemas import (
 )
 from app.services import extraction, stub_extraction
 from app.services.documents import UnsupportedDocument, extract_text
-from app.services.legal_search import get_provision, search_case
+from app.services.legal_search import get_provision, search_hybrid
 from app.services.readiness import LIMITATION_PROVISION_ID, score_readiness
 from app.services.report import build_report_pdf
 from app.services.triage import triage_claim
@@ -28,7 +28,6 @@ from app.services.triage import triage_claim
 router = APIRouter(prefix="/cases", tags=["cases"])
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-PROVISIONS_PER_ASSESSMENT = 6
 
 
 def _get_case(db: Session, case_id: int) -> Case:
@@ -102,7 +101,7 @@ def run_assessment(case_id: int, db: Session = Depends(get_db)):
     case = _get_case(db, case_id)
     docs = [(d.id, d.filename, d.text) for d in case.documents]
 
-    hits = search_case(case.description, [text for _, _, text in docs], k=PROVISIONS_PER_ASSESSMENT)
+    hits = search_hybrid(case.description, [text for _, _, text in docs])
     provisions = [h.provision for h in hits]
 
     stub = settings.llm_provider == "stub"
@@ -116,7 +115,7 @@ def run_assessment(case_id: int, db: Session = Depends(get_db)):
 
     sources = [
         ProvisionRef(id=h.provision.id, citation=h.provision.citation, title=h.provision.title,
-                     url=h.provision.url, via="search", score=h.score)
+                     url=h.provision.url, via=h.via, score=h.score)
         for h in hits
     ]
     limitation = get_provision(LIMITATION_PROVISION_ID)

@@ -7,10 +7,16 @@ from pathlib import Path
 import pytest
 
 from app.schemas import Element
-from app.services.legal_search import load_provisions, search_case
+from app.services.legal_search import (
+    PROVISIONS_PER_CASE,
+    load_provisions,
+    search_case,
+    search_hybrid,
+)
 from app.services.readiness import LIMITATION_PROVISION_ID, limitation_flags
 
-CASES_DIR = Path(__file__).resolve().parents[2] / "evals" / "cases"
+EVALS = Path(__file__).resolve().parents[2] / "evals"
+CASES_DIR = EVALS / "cases"
 CASES = sorted(p for p in CASES_DIR.iterdir() if p.is_dir())
 ELEMENTS = {e.value for e in Element}
 PROVISION_IDS = {p.id for p in load_provisions()}
@@ -24,8 +30,10 @@ KNOWN_EXPECTED_KEYS = {
     "score_range",
 }
 
-# Regression floor for the offline retrieval eval (measured 77% when this was set).
-MIN_RETRIEVAL_RECALL = 0.70
+# Fewest expected provisions the search may find before the build fails. One below the
+# figures measured when this was set (11 of 13, 14 of 25, 10 of 25), as the model's
+# arithmetic can differ slightly between processors.
+MIN_FOUND = {"cases": 10, "choose": 13, "test": 9}
 
 
 def load(folder: Path) -> dict:
@@ -68,19 +76,50 @@ def test_fixture_is_well_formed(folder: Path):
         assert pid != LIMITATION_PROVISION_ID, "limitation is applied by rule, not retrieval"
 
 
-def test_retrieval_recall_does_not_regress():
-    found = total = 0
-    for folder in CASES:
-        spec = load(folder)
-        expected = spec["expected"].get("provisions", [])
-        if not expected:
-            continue
-        texts = [(folder / d).read_text() for d in spec["documents"]]
-        ranked = {h.provision.id for h in search_case(spec["description"], texts, k=6)}
-        found += sum(pid in ranked for pid in expected)
-        total += len(expected)
-    assert total >= 10
-    assert found / total >= MIN_RETRIEVAL_RECALL, f"recall@6 fell to {found}/{total}"
+QUERIES = json.loads((EVALS / "retrieval_queries.json").read_text())
+
+
+def labelled(name: str) -> list[tuple[str, list[str], list[str]]]:
+    if name != "cases":
+        return [(text, [], ids) for text, ids in QUERIES[name]]
+    specs = [(folder, load(folder)) for folder in CASES]
+    return [
+        (s["description"], [(f / d).read_text() for d in s["documents"]], s["expected"]["provisions"])
+        for f, s in specs
+        if s["expected"].get("provisions")
+    ]
+
+
+def found(name: str, search) -> int:
+    hits = 0
+    for text, docs, expected in labelled(name):
+        ranked = {h.provision.id for h in search(text, docs)}
+        assert len(ranked) <= PROVISIONS_PER_CASE
+        hits += sum(pid in ranked for pid in expected)
+    return hits
+
+
+def test_query_labels_are_well_formed():
+    texts = [text for split in ("choose", "test") for text, _ in QUERIES[split]]
+    assert len(set(texts)) == len(texts) == 48
+    for split in ("choose", "test"):
+        for _, ids in QUERIES[split]:
+            assert ids and set(ids) <= PROVISION_IDS
+
+
+@pytest.mark.parametrize("name", MIN_FOUND)
+def test_retrieval_recall_does_not_regress(name: str):
+    n = found(name, search_hybrid)
+    assert n >= MIN_FOUND[name], f"{name}: found {n} expected provisions, need {MIN_FOUND[name]}"
+
+
+def test_embeddings_still_earn_their_place():
+    """With the same number of results, hybrid must not lose to keywords, and must win on new words."""
+    def keywords(text, docs):
+        return search_case(text, docs, PROVISIONS_PER_CASE)
+
+    assert found("cases", search_hybrid) >= found("cases", keywords)
+    assert found("test", search_hybrid) > found("test", keywords)
 
 
 @pytest.mark.parametrize("folder", CASES, ids=lambda p: p.name)

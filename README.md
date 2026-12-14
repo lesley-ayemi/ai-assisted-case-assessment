@@ -27,7 +27,7 @@ Screenshots were captured in stub mode (no API key), so the facts are whole line
 |---|---|
 | Structured LLM output with Pydantic validation | `backend/app/services/extraction.py` |
 | Hallucination check: every quote must appear verbatim in its cited document, and facts that fail don't count toward the score | `unverified_quotes()` |
-| Legal RAG: BM25 retrieval over 57 statutory provisions, with lay-to-legal query expansion | `backend/app/services/legal_search.py` |
+| Legal RAG: hybrid retrieval over 57 statutory provisions: BM25 with lay-to-legal query expansion, plus embeddings from a small model that runs on the server | `backend/app/services/legal_search.py`, `embeddings.py` |
 | Citation check: every statutory citation must be a retrieved provision and quote it verbatim | `unverified_citations()` |
 | Solicitor-led case law: a judgment is added only if the quote appears in it word for word on [Find Case Law](https://caselaw.nationalarchives.gov.uk) | `backend/app/services/caselaw.py` |
 | Public client intake form (`/intake`): questions and documents in, a reference number out, with size, file and hourly limits | `backend/app/routers/intake.py`, `frontend/src/app/intake/` |
@@ -45,20 +45,21 @@ Screenshots were captured in stub mode (no API key), so the facts are whole line
 Next.js (TypeScript, Tailwind)  ──►  FastAPI  ──►  PostgreSQL (SQLite for local dev)
                                         │
                                         ├─► PyMuPDF (PDF text extraction)
-                                        ├─► BM25 retriever ◄── data/legislation/sections.json
-                                        │                        (legislation.gov.uk, OGL v3.0)
+                                        ├─► BM25 + embeddings ◄── data/legislation/sections.json
+                                        │                           (legislation.gov.uk, OGL v3.0)
                                         └─► Claude API (structured facts + cited legal issues)
 ```
 
 ### How legal retrieval works
 
 1. `scripts/ingest_legislation.py` fetches 57 sections from seven Acts (Limitation Act 1980, Sale of Goods Act 1979, Supply of Goods and Services Act 1982, Late Payment of Commercial Debts (Interest) Act 1998, Unfair Contract Terms Act 1977, Misrepresentation Act 1967, Contracts (Rights of Third Parties) Act 1999) through the legislation.gov.uk XML API, and saves the parsed text to `backend/data/legislation/sections.json`.
-2. For each case, the top 6 provisions are retrieved with BM25. The client's description leads the search, and the uploaded documents are a secondary signal (weighted rank fusion), because document boilerplate drowns out the signal when everything goes into one query.
+2. For each case, eight provisions are retrieved. The first six come from BM25. The client's description leads the search, and the uploaded documents are a secondary signal (weighted rank fusion), because document boilerplate drowns out the signal when everything goes into one query.
 3. Clients describe problems in everyday words ("cracked", "unpaid invoice") while statutes use legal terms ("satisfactory quality", "qualifying debt"). A small, readable expansion table bridges the gap.
-4. The model receives the provisions and may cite only those, by ID, with a verbatim quote. Every citation is checked against the statute text, and the UI marks each one verified or not.
-5. Limitation Act 1980 s.5 isn't retrieved: the rule-based limitation check applies it to every case and cites it.
+4. Embeddings fill the other two places (and any BM25 leaves empty) with the sections closest in meaning that aren't already there. Each sentence of the description is compared separately, so one telling sentence isn't lost in a long account. The model is an 8-bit all-MiniLM-L6-v2 kept in `backend/data/embeddings/`, so no text leaves the server. After changing the corpus, run `scripts/embed_legislation.py`.
+5. The model receives the provisions and may cite only those, by ID, with a verbatim quote. Every citation is checked against the statute text, and the UI marks each one verified or not.
+6. Limitation Act 1980 s.5 isn't retrieved: the rule-based limitation check applies it to every case and cites it.
 
-Retrieval sits behind a `Retriever` interface, so vector or hybrid search (for example pgvector with an embeddings model) can be added later and compared on the same eval.
+The app labels each provision with how it was found: by keywords, by meaning, or by the limitation rule. The Legislation search page uses keywords only, because it shows which words matched.
 
 ### PDF report
 
@@ -164,16 +165,30 @@ The full eval checks, per case: every quote is traceable to its source, every st
 
 ### Retrieval results
 
-Nine cases are labelled with the provisions a solicitor would expect to see (13 labels in all). Retrieval doesn't use the model, so this runs offline:
+Retrieval doesn't use the LLM, so this runs offline. There are three labelled sets:
 
-| Retriever | Recall@6 | MRR |
-|---|---|---|
-| BM25 + query expansion (current) | **77%** | 0.33 |
-| BM25 only | 15% | 0.04 |
+- **Cases:** 9 full cases, 13 labels. The expansion table was developed on these.
+- **Choose:** 24 one-line questions in a client's words, 25 labels. Used to pick the embedding model and how to combine it.
+- **Test:** 24 more, 25 labels. Kept back until the method was chosen.
 
-Most of the improvement comes from the expansion table and from leading with the client's description. Searching on the whole case file at once scored 46%.
+Expected provisions found in the top 8 (every retriever gets the same number of places):
 
-Caveats: 13 labels is a small sample, and the expansion table and retrieval design were developed against these same cases, so the figures are optimistic. The remaining misses are short, central sections (Late Payment Act s.1, Sale of Goods Act s.49, Supply of Goods and Services Act 1982 s.15) that lose out to longer, related sections. `pytest` fails if recall drops below 70%.
+| Retriever | Cases | Choose | Test |
+|---|---|---|---|
+| **Hybrid (current)** | **11/13** | **14/25** | **10/25** |
+| BM25 + expansion | 11/13 | 10/25 | 4/25 |
+| BM25 only | 2/13 | 9/25 | 4/25 |
+| Embeddings only | 1/13 | 11/25 | 14/25 |
+
+What this shows:
+
+- **The earlier 77% was flattering.** It came from the cases the expansion table was written for. On new wording, keywords with expansion find 4 of 25.
+- **Merging the two rankings made the full cases worse.** With reciprocal rank fusion, the cases fell from 10 of 13 in the top 6 to between 1 and 8, depending on the model and weighting. Giving embeddings their own two places kept every case result and still helped on new wording.
+- **Embeddings alone do best on the short test questions but worst on full cases,** which is what the app searches with, so keywords still lead.
+
+Caveats: the samples are small, the labels and questions were written by the same author as the search, and 10 of 25 leaves plenty of room for improvement. Six models were compared on the choose set, and the three small enough for a 512 MB server on the cases too.
+
+`pytest` fails if any set drops more than one label below these figures, if hybrid does worse than keywords on the cases, or if it stops beating them on the test set. CI runs it on every push.
 
 ### The eval set
 
@@ -205,7 +220,7 @@ Caveats: 13 labels is a small sample, and the expansion table and retrieval desi
 - [x] Eval harness with 20 fictional cases
 - [x] Legal RAG over legislation.gov.uk with citation checking and an offline retrieval eval
 - [ ] Run the full evals and publish results in this README
-- [ ] Hybrid retrieval (BM25 + embeddings) compared on the retrieval eval; more labelled cases
+- [x] Hybrid retrieval (BM25 + embeddings) compared on the retrieval eval, with 48 more labelled questions
 - [x] PDF assessment report export
 - [x] Playwright end-to-end test
 - [x] Deploy (Render, free plan, with a self-seeding demo database)
@@ -215,4 +230,6 @@ Caveats: 13 labels is a small sample, and the expansion table and retrieval desi
 
 Case material in `evals/cases/` is entirely fictional.
 
-Statutory text in `backend/data/legislation/` contains public sector information from legislation.gov.uk, licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). It is the latest revised text on the retrieval date recorded in the file, and may not include amendments legislation.gov.uk has yet to incorporate. Case law isn't included: the National Archives' Find Case Law has its own licence terms for computational use, and BAILII's terms prohibit scraping.
+Statutory text in `backend/data/legislation/` contains public sector information from legislation.gov.uk, licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). It is the latest revised text on the retrieval date recorded in the file, and may not include amendments legislation.gov.uk has yet to incorporate. No judgments are stored: the National Archives' Find Case Law needs a separate licence for computational use, so the app keeps only quotes a solicitor adds, used under the [Open Justice Licence v2.0](https://caselaw.nationalarchives.gov.uk/open-justice-licence).
+
+The embedding model in `backend/data/embeddings/` is all-MiniLM-L6-v2, licensed under Apache 2.0.

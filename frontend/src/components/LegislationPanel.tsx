@@ -140,7 +140,7 @@ export default function LegislationPanel({ assessment }: { assessment: Assessmen
   const { unverified_citations } = assessment.verification;
   const byId = new Map(assessment.sources.map((s) => [s.id, s]));
   const cited = new Set(legal_issues.map((i) => i.provision_id));
-  const maxScore = Math.max(1, ...assessment.sources.map((s) => s.score ?? 0));
+  const maxScore = Math.max(1, ...assessment.sources.map((s) => (s.via === "search" ? (s.score ?? 0) : 0)));
 
   return (
     <Card
@@ -189,6 +189,8 @@ export default function LegislationPanel({ assessment }: { assessment: Assessmen
               </div>
               {s.via === "rule" ? (
                 <span className="text-xs text-ink-soft">applied by the limitation check</span>
+              ) : s.via === "meaning" ? (
+                <span className="text-xs text-ink-soft">added for its similar meaning</span>
               ) : (
                 <span className="flex items-center gap-2 text-xs text-ink-soft" title={`Search score ${s.score}`}>
                   <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line-soft" aria-hidden>

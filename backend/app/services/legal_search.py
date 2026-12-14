@@ -1,11 +1,13 @@
 """Retrieval over statutory provisions from legislation.gov.uk.
 
-BM25 keyword search with a small, hand-written query expansion that maps everyday
-descriptions ("cracked", "unpaid invoice") onto statutory language ("satisfactory
-quality", "qualifying debt"). Callers depend on the `Retriever` protocol so a vector
-or hybrid retriever can be swapped in later without touching them.
+Two searches run for each case. BM25 keyword search uses a small, hand-written query
+expansion that maps everyday descriptions ("cracked", "unpaid invoice") onto statutory
+language ("satisfactory quality", "qualifying debt"). Embeddings then add a few sections
+that are close in meaning but share no words. They add rather than re-rank: merging the two
+rankings pushed the right sections out of the labelled cases. Compared in evals/run_evals.py.
 """
 
+import hashlib
 import json
 import math
 import re
@@ -13,9 +15,14 @@ from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
+
+import numpy as np
+
+from app.services.embeddings import MODEL_DIR, embed
 
 CORPUS_PATH = Path(__file__).resolve().parents[2] / "data" / "legislation" / "sections.json"
+VECTORS_PATH = MODEL_DIR / "sections.npz"
 
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "been", "by", "for", "from", "has", "have",
@@ -94,6 +101,7 @@ class Provision:
 class Hit:
     provision: Provision
     score: float
+    via: Literal["search", "meaning"] = "search"
 
 
 class Retriever(Protocol):
@@ -161,6 +169,53 @@ def search_case(
     top = sorted(fused.items(), key=lambda item: item[1], reverse=True)[:k]
     # Scores are scaled so the best possible single-list match is 1.0.
     return [Hit(by_id[pid], round(score * (RRF_C + 1), 3)) for pid, score in top]
+
+
+# ---------- Search by meaning ----------
+
+PROVISIONS_PER_CASE = 8
+FROM_MEANING = 2  # of those, how many slots are kept for embeddings
+MAX_SENTENCES = 80  # a very long account shouldn't tie up a small server
+
+
+def corpus_digest() -> str:
+    return hashlib.sha256(CORPUS_PATH.read_bytes()).hexdigest()
+
+
+@lru_cache
+def _section_vectors() -> tuple[list[str], np.ndarray]:
+    with np.load(VECTORS_PATH) as data:
+        if str(data["corpus"]) != corpus_digest():
+            raise RuntimeError("sections.json has changed: run scripts/embed_legislation.py")
+        return data["ids"].tolist(), data["vectors"]
+
+
+def search_meaning(text: str, k: int = 5) -> list[Hit]:
+    """Sections closest in meaning to any one sentence, so a long account isn't blurred into one."""
+    sentences = [s for s in re.split(r"(?<=[.?!])\s+", text) if len(s.split()) > 3] or [text]
+    ids, vectors = _section_vectors()
+    scores = (vectors @ embed(sentences[:MAX_SENTENCES]).T).max(axis=1)
+    by_id = {p.id: p for p in load_provisions()}
+    return [
+        Hit(by_id[ids[i]], round(float(scores[i]), 3), via="meaning")
+        for i in np.argsort(-scores, kind="stable")[:k]
+    ]
+
+
+def search_hybrid(
+    description: str,
+    document_texts: list[str],
+    k: int = PROVISIONS_PER_CASE,
+    from_meaning: int = FROM_MEANING,
+) -> list[Hit]:
+    """The best keyword results, then the closest sections in meaning that aren't among them.
+
+    Meaning also fills any slots left empty when few sections share a word with the case.
+    """
+    hits = search_case(description, document_texts, k=k - from_meaning)
+    found = {h.provision.id for h in hits}
+    extra = [h for h in search_meaning(description, k) if h.provision.id not in found]
+    return hits + extra[: k - len(hits)]
 
 
 @lru_cache

@@ -237,8 +237,9 @@ class ProvisionRef(BaseModel):
     citation: str
     title: str
     url: str
-    via: Literal["search", "rule"] = Field(
-        description="'search' if retrieved for this case, 'rule' if applied by a fixed check"
+    via: Literal["search", "meaning", "rule"] = Field(
+        description="'search' if found by keywords, 'meaning' if added by embeddings, "
+        "'rule' if applied by a fixed check"
     )
     score: float | None = None
 

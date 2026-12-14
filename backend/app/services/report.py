@@ -56,6 +56,11 @@ th {{ color: {SOFT}; font-weight: normal; font-size: 8.5pt; }}
 .bad {{ color: {BAD}; font-weight: bold; }}
 """
 
+HOW_FOUND = {
+    "search": "Retrieved by keyword search",
+    "meaning": "Added by a search for similar meaning",
+    "rule": "Applied by the limitation check",
+}
 FOOTER = "Preliminary AI-assisted assessment for solicitor review. Not legal advice."
 
 
@@ -350,7 +355,7 @@ def build_report_html(case: Case, assessment: Assessment, generated_at: datetime
         add("<h3>Provisions considered</h3>")
         add("<table><tr><th>Provision</th><th>How it was found</th></tr>")
         for s in a.sources:
-            how = "Applied by the limitation check" if s.via == "rule" else "Retrieved by keyword search"
+            how = HOW_FOUND[s.via]
             add(
                 f"<tr><td><b>{_e(s.citation)}</b><br/><span class='muted'>{_e(s.title)}</span><br/>"
                 f"<span class='faint'>{_e(s.url)}</span></td><td class='muted'>{how}</td></tr>"

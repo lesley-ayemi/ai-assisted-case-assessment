@@ -107,7 +107,8 @@ export type ProvisionRef = {
   citation: string;
   title: string;
   url: string;
-  via: "search" | "rule";
+  /** Found by keywords, added by a search for similar meaning, or applied by the limitation check. */
+  via: "search" | "meaning" | "rule";
   score: number | null;
 };
 

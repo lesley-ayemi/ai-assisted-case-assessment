@@ -23,7 +23,7 @@ Rules:
   other side on that element: a denial, a set-off, or their claim that the client caused the
   problem. Include these facts: the solicitor needs to see them.
 - Legal issues may cite only the <provision> elements provided, by their exact id, with a
-  short verbatim quote from that provision. The provisions were found by keyword search and
+  short verbatim quote from that provision. The provisions were found by automatic search and
   some may be irrelevant: leave those out. Do not cite case law or any other source.
 - Do not assess who will win. Do not give legal advice.
 - List what a solicitor would still need to confirm under open_questions.

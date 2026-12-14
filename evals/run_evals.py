@@ -21,12 +21,16 @@ import anthropic
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "backend"))
 
-from app.routers.cases import PROVISIONS_PER_ASSESSMENT
-from app.services.legal_search import search_case
+from app.services.legal_search import (
+    PROVISIONS_PER_CASE,
+    search_case,
+    search_hybrid,
+    search_meaning,
+)
 from app.services.readiness import score_readiness
 from app.services.triage import triage_claim
 
-K = PROVISIONS_PER_ASSESSMENT
+K = PROVISIONS_PER_CASE
 
 
 def load_case(folder: Path):
@@ -35,49 +39,66 @@ def load_case(folder: Path):
     return spec, docs
 
 
-def retrieve(spec: dict, docs, expand: bool = True):
-    return search_case(spec["description"], [text for _, _, text in docs], k=K, expand=expand)
-
-
 # ---------- Retrieval (offline) ----------
 
+# Every retriever gets the same number of results, so embeddings can't win just by adding more.
+RETRIEVERS = {
+    "Hybrid (current)": lambda text, docs: search_hybrid(text, docs, K),
+    "Keywords + expansion": lambda text, docs: search_case(text, docs, K),
+    "Keywords only": lambda text, docs: search_case(text, docs, K, expand=False),
+    "Meaning only": lambda text, docs: search_meaning(text, K),
+}
 
-def retrieval_metrics(folders: list[Path], expand: bool) -> dict:
-    found = total = 0
-    reciprocal_ranks = []
-    misses = []
+
+def labelled_sets(folders: list[Path]) -> dict[str, list[tuple[str, str, list[str], list[str]]]]:
+    """Each set's items: (name, the client's words, document texts, expected provision ids)."""
+    cases = []
     for folder in folders:
         spec, docs = load_case(folder)
-        expected = spec["expected"].get("provisions")
-        if not expected:
-            continue
-        ranked = [h.provision.id for h in retrieve(spec, docs, expand)]
+        if expected := spec["expected"].get("provisions"):
+            cases.append((folder.name, spec["description"], [t for _, _, t in docs], expected))
+    queries = json.loads((ROOT / "retrieval_queries.json").read_text())
+    return {
+        "cases": cases,
+        **{split: [(q, q, [], ids) for q, ids in queries[split]] for split in ("choose", "test")},
+    }
+
+
+def retrieval_metrics(items, search) -> dict:
+    reciprocal_ranks = []
+    misses = []
+    for name, text, docs, expected in items:
+        ranked = [h.provision.id for h in search(text, docs)]
         for pid in expected:
-            total += 1
-            if pid in ranked:
-                found += 1
-                reciprocal_ranks.append(1 / (ranked.index(pid) + 1))
-            else:
-                reciprocal_ranks.append(0.0)
-                misses.append(f"{folder.name}: {pid}")
+            hit = pid in ranked
+            reciprocal_ranks.append(1 / (ranked.index(pid) + 1) if hit else 0.0)
+            if not hit:
+                misses.append(f"{name}: {pid}")
+    total = len(reciprocal_ranks)
     return {
         "labels": total,
-        f"recall@{K}": round(found / max(total, 1), 3),
-        "mrr": round(sum(reciprocal_ranks) / max(len(reciprocal_ranks), 1), 3),
+        "found": total - len(misses),
+        "recall": round((total - len(misses)) / max(total, 1), 3),
+        "mrr": round(sum(reciprocal_ranks) / max(total, 1), 3),
         "misses": misses,
     }
 
 
 def run_retrieval(folders: list[Path]) -> dict:
-    with_exp = retrieval_metrics(folders, expand=True)
-    without = retrieval_metrics(folders, expand=False)
-    print(f"Retrieval over {with_exp['labels']} labelled provisions (top {K})")
-    print(f"  {'':<22}{'recall@' + str(K):>10}{'MRR':>8}")
-    print(f"  {'BM25 + expansion':<22}{with_exp[f'recall@{K}']:>10.0%}{with_exp['mrr']:>8.2f}")
-    print(f"  {'BM25 only':<22}{without[f'recall@{K}']:>10.0%}{without['mrr']:>8.2f}")
-    for miss in with_exp["misses"]:
+    sets = labelled_sets(folders)
+    results = {
+        name: {label: retrieval_metrics(items, search) for label, items in sets.items()}
+        for name, search in RETRIEVERS.items()
+    }
+    print(f"Retrieval: expected provisions in the top {K}, and MRR")
+    print(f"  {'':<22}" + "".join(f"{label:>18}" for label in sets))
+    for name, by_set in results.items():
+        cells = (f"{m['found']}/{m['labels']} {m['recall']:>4.0%} {m['mrr']:.2f}" for m in by_set.values())
+        print(f"  {name:<22}" + "".join(f"{c:>18}" for c in cells))
+    print("  Tune on 'cases' and 'choose' only. 'test' is for reporting.")
+    for miss in results["Hybrid (current)"]["cases"]["misses"]:
         print(f"    MISS {miss}")
-    return {"with_expansion": with_exp, "without_expansion": without}
+    return results
 
 
 # ---------- Full pipeline (calls the model) ----------
@@ -92,7 +113,7 @@ def run_case(folder: Path) -> dict:
 
     spec, docs = load_case(folder)
     exp = spec["expected"]
-    provisions = [h.provision for h in retrieve(spec, docs)]
+    provisions = [h.provision for h in search_hybrid(spec["description"], [t for _, _, t in docs], K)]
 
     started = time.perf_counter()
     facts = extract_facts(spec["description"], docs, provisions)

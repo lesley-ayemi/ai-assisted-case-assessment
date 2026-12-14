@@ -192,14 +192,14 @@ function Results() {
       <div className="mx-auto max-w-6xl px-6 py-16">
         <h2 className="text-2xl font-semibold tracking-tight">Measured, not assumed</h2>
         <p className="mt-2 max-w-2xl text-ink-soft">
-          Finding the right statute is tested against nine fictional cases labelled with the provisions a
-          solicitor would expect to see.
+          Finding the right statute is tested against fictional cases and one-line questions, each labelled
+          with the provisions a solicitor would expect to see.
         </p>
         <dl className="mt-10 grid gap-8 sm:grid-cols-3">
           <div className="border-t-2 border-ink pt-4">
-            <dt className="text-sm text-ink-soft">Right provision in the top six</dt>
-            <dd className="mt-1 text-4xl font-semibold tabular-nums">77%</dd>
-            <dd className="mt-1 text-sm text-ink-soft">up from 15% with keyword search alone</dd>
+            <dt className="text-sm text-ink-soft">Expected provisions found for full cases</dt>
+            <dd className="mt-1 text-4xl font-semibold tabular-nums">11 of 13</dd>
+            <dd className="mt-1 text-sm text-ink-soft">10 of 25 for short questions kept back from tuning, up from 4 with keywords alone</dd>
           </div>
           <div className="border-t-2 border-ink pt-4">
             <dt className="text-sm text-ink-soft">Fictional disputes in the eval set</dt>
@@ -213,8 +213,8 @@ function Results() {
           </div>
         </dl>
         <p className="mt-8 max-w-2xl text-sm text-ink-soft">
-          Small sample, and the search was developed against these same cases, so treat the figures as
-          optimistic.{" "}
+          Small samples. The search was developed against the full cases, so that figure is optimistic; the
+          held-back questions are the fairer test.{" "}
           <a href={`${REPO_URL}#retrieval-results`} className="underline underline-offset-2 hover:text-ink">
             Method and caveats
           </a>

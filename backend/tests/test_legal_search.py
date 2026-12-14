@@ -1,6 +1,12 @@
+import pytest
+
+from app.config import settings
 from app.schemas import ExtractedFacts, LegalIssue
+from app.services import legal_search
 from app.services.extraction import unverified_citations
 from app.services.legal_search import (
+    FROM_MEANING,
+    PROVISIONS_PER_CASE,
     BM25Retriever,
     Provision,
     default_retriever,
@@ -8,6 +14,8 @@ from app.services.legal_search import (
     get_provision,
     load_provisions,
     search_case,
+    search_hybrid,
+    search_meaning,
     stem,
 )
 
@@ -128,3 +136,49 @@ def test_search_reports_matches_and_expansion(client):
     assert client.get("/legislation/expand", params={"q": "hello there"}).json() == []
     stats = client.get("/legislation/stats").json()
     assert sum(stats["sections_per_act"].values()) == stats["provisions"]
+
+
+def test_hybrid_adds_meaning_after_keywords():
+    text = "The fabric was a different shade from the swatch they posted to us."
+    hits = search_hybrid(text, [])
+    assert len(hits) == PROVISIONS_PER_CASE == len({h.provision.id for h in hits})
+    assert [h.via for h in hits[-FROM_MEANING:]] == ["meaning"] * FROM_MEANING
+    order = [h.via for h in hits]
+    assert order == sorted(order, reverse=True)  # "search" first, then "meaning"
+
+
+def test_meaning_fills_the_gap_when_no_words_match():
+    assert search_case("zzzz qqqq", []) == []
+    assert [h.via for h in search_hybrid("zzzz qqqq", [])] == ["meaning"] * PROVISIONS_PER_CASE
+
+
+def test_meaning_finds_a_section_that_shares_no_telling_words():
+    hits = search_meaning("The van we bought turned out to be stolen.", k=5)
+    assert all(-1 <= h.score <= 1 for h in hits)
+    assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
+
+
+def test_one_relevant_sentence_is_not_lost_in_a_long_account():
+    sentence = "The finished goods did not match the sample we were shown."
+    filler = " ".join(f"We met them at the office on day {i} to talk." for i in range(20))
+    best = search_meaning(sentence, 1)[0]
+    padded = {h.provision.id: h.score for h in search_meaning(f"{filler} {sentence}", 57)}
+    assert padded[best.provision.id] == best.score
+
+
+def test_section_vectors_match_the_corpus(monkeypatch):
+    ids, vectors = legal_search._section_vectors()
+    assert ids == [p.id for p in load_provisions()] and vectors.shape[0] == len(ids)
+    legal_search._section_vectors.cache_clear()
+    monkeypatch.setattr(legal_search, "corpus_digest", lambda: "changed")
+    with pytest.raises(RuntimeError, match="embed_legislation"):
+        legal_search._section_vectors()
+    legal_search._section_vectors.cache_clear()
+
+
+def test_assessment_records_how_each_section_was_found(client, monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "stub")
+    body = {"title": "t", "client_name": "A", "counterparty": "B", "description": "They sent cracked goods."}
+    case_id = client.post("/cases", json=body).json()["id"]
+    sources = client.post(f"/cases/{case_id}/assessments").json()["sources"]
+    assert {s["via"] for s in sources} == {"search", "meaning", "rule"}
